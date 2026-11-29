@@ -1,14 +1,13 @@
 // Rules & logic page.
 // KEEP IN SYNC: this page documents engine.py (signals, screener, backtest, statistics),
-// engine_weekly.py (weekly reversal from the 10W EMA: monthly scan list, signal, entries, target/stop exits),
 // dashboard.py (screener/backtest/chart requests) and data.py (constituents, prices,
 // benchmarks). Parameter values are read live from the current settings, and defaults
-// come from engine.DEFAULTS + engine_weekly.W_DEFAULTS through dashboard_config(). Whenever the logic in those files
+// come from engine.DEFAULTS through dashboard_config(). Whenever the logic in those files
 // changes, update the text below and LOGIC_REVIEWED.
 import React from 'react'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 
-const LOGIC_REVIEWED = '28 Nov 2026'
+const LOGIC_REVIEWED = '29 Nov 2026'
 
 const pct = v => v == null ? 'off' : `${+(v * 100).toFixed(2)}%`
 const signedPct = v => v == null ? 'off' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${+(Math.abs(v) * 100).toFixed(2)}%`
@@ -19,14 +18,12 @@ const crore = v => `₹${v} crore`
 const rupees = v => '₹' + Number(v).toLocaleString('en-IN')
 const setupName = v => ({ B: 'B only', A: 'A only', 'A+B': 'A + B' }[v] || v)
 const execName = v => v === 'close' ? 'at the signal month’s close' : 'at the next trading day’s open'
-const weekExec = v => v === 'close' ? 'at that Friday’s close' : 'at the next trading day’s open'
 
 const SECTIONS = [
   ['rules-overview', 'Overview'], ['rules-data', 'Universe & data'], ['rules-monthly', 'Monthly candles'],
   ['rules-eligible', 'Eligibility'], ['rules-a', 'Setup A'], ['rules-b', 'Setup B'],
   ['rules-common', 'Common filters'], ['rules-rank', 'Ranking'], ['rules-screener', 'Screener'],
-  ['rules-backtest', 'Backtest'], ['rules-stats', 'Benchmarks & statistics'], ['rules-weekly', 'Weekly · 10W EMA'],
-  ['rules-limits', 'Limitations'],
+  ['rules-backtest', 'Backtest'], ['rules-stats', 'Benchmarks & statistics'], ['rules-limits', 'Limitations'],
 ]
 
 function Section({ id, title, children }) {
@@ -64,9 +61,6 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li>The two setups never overlap. A needs last month’s close <em>below</em> the EMA. B needs every close since the
           recent high <em>at or above</em> it.</li>
         <li>Exits are the same for both setups: a month-end close below the EMA, or a close too far above it (extension limit).</li>
-        <li>Sections 2–11 describe the <strong>Monthly</strong> timeframe. The <strong>Weekly</strong> timeframe (Timeframe
-          box above the results) looks for a weekly reversal candle from a rising 10-week EMA among stocks with a monthly
-          signal, with a fixed target and stop-loss. It shares the universe, price data and portfolio settings, and is described in section 12.</li>
       </ul>
     </Section>
 
@@ -102,10 +96,11 @@ export default function Rules({ params, defaults, indices, bench }) {
           median of the last 6 monthly values (at least 3 needed).</li>
         <li><strong>EMA:</strong> <V k="ema_span"/>-month exponential moving average of monthly closes, starting from the
           first available close.</li>
-        <li><strong>EMA slope:</strong> EMA at last month ÷ EMA <V k="slope_window"/> months before that − 1. It is
-          measured <em>before</em> the signal month, because a close above the EMA always lifts the EMA that month and a
-          close below always lowers it.</li>
-        <li><strong>EMA trend:</strong> Rising if slope ≥ +{band}; Flat if within ±{band}; Falling if below −{band}.</li>
+        <li><strong>EMA slope</strong> (Setup B): EMA at last month ÷ EMA <V k="slope_window"/> months before that − 1.</li>
+        <li><strong>EMA rise</strong> (Setup A): EMA at last month ÷ the lowest EMA of the 13 monthly values from 13 months
+          ago to last month − 1. It shows how far the EMA has climbed from its low of the past year.</li>
+        <li>Both are measured <em>before</em> the signal month, because a close above the EMA always lifts the EMA that
+          month and a close below always lowers it.</li>
         <li><strong>12-month low:</strong> lowest monthly low of the last 12 months, including the signal month.
           Distance above it = close ÷ 12-month low − 1.</li>
         <li><strong>Extension:</strong> close ÷ EMA.</li>
@@ -128,8 +123,10 @@ export default function Rules({ params, defaults, indices, bench }) {
           month’s EMA.</li>
         <li><strong>Strength:</strong> this month’s close ÷ last month’s close − 1 ≥ <V k="min_ret" f={pct}/>.</li>
         <li><strong>Closing range:</strong> (close − low) ÷ (high − low) of the month ≥ <V k="min_cr"/>.</li>
-        <li><strong>EMA trend:</strong> Rising, or Flat when “Allow flat EMA” is on (currently <V k="allow_flat" f={onOff}/>).
-          Falling is always rejected.</li>
+        <li><strong>EMA rise:</strong> the EMA has risen at least <V k="a_ema_rise" f={pct}/> from its lowest value of the
+          past 12 months (Settings offers 20%, 25% or 30%). A stock reclaiming a flat or falling EMA is rejected, so
+          Setup A only buys stocks whose long-term trend has already turned clearly up and which have just dipped below
+          the EMA and come back. Expect few signals; that is intended.</li>
         <li>Plus the eligibility rules and the common filters.</li>
       </ol>
     </Section>
@@ -166,8 +163,7 @@ export default function Rules({ params, defaults, indices, bench }) {
 
     <Section id="rules-rank" title="8. Ranking">
       <ul>
-        <li>Signals are ranked by setup first: <strong>B · Pullback</strong>, then <strong>A · Rising</strong>, then
-          <strong> A · Flat</strong>.</li>
+        <li>Signals are ranked by setup first: <strong>B · Pullback</strong>, then <strong>A · Reclaim</strong>.</li>
         <li>Within each group, a higher close ÷ 12-month low ranks first.</li>
         <li>The backtest fills free portfolio slots from the top of this ranking.</li>
       </ul>
@@ -180,7 +176,7 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li><strong>Signals</strong> lists stocks that pass every active rule. <strong>All candidates</strong> adds the
           near-misses: Setup A stocks that crossed above the EMA, and Setup B stocks whose high, pullback and above-EMA
           closes are in place and whose low reached the EMA zone. The Reason column lists every rule a stock failed.</li>
-        <li><strong>Counts:</strong> Eligible stocks, Buy signals, B · Pullback, and A · Reclaim (Rising + Flat).</li>
+        <li><strong>Counts:</strong> Eligible stocks, Buy signals, B · Pullback, and A · Reclaim.</li>
         <li><strong>Export Excel</strong> (next to the Signals / All candidates switch) downloads the signal stocks only
           (stocks that passed every active rule), with every column, in rank order. It is greyed out when the month has
           no signals. The search box and the All candidates view do not change the download.</li>
@@ -243,114 +239,7 @@ export default function Rules({ params, defaults, indices, bench }) {
       </ul>
     </Section>
 
-
-    <Section id="rules-weekly" title="12. Weekly timeframe · Reversal from the 10W EMA">
-      <h3>Which stocks are scanned: the monthly list</h3>
-      <ul>
-        <li>The weekly timeframe does not scan the whole index. It scans only stocks of the selected universe that are on the
-          <strong> monthly list</strong>.</li>
-        <li><strong>Joining:</strong> a month-end where the stock gives a monthly signal under Setup A (Rising or Flat) or
-          Setup B, using the monthly rules and settings in sections 4–7. Both setups count, whatever the Buy setup box
-          says for the monthly timeframe.</li>
-        <li><strong>Leaving:</strong> a later month-end where the monthly exit fires: a close below the{' '}
-          <V k="ema_span"/>-month EMA, or Close ÷ EMA above {ext}. A new monthly signal adds it back.</li>
-        <li><strong>No peeking ahead:</strong> each week uses the list as of the last month-end completed before the week
-          started. A week starting Monday 27 Oct uses September’s list; a week starting Monday 3 Nov uses October’s.</li>
-        <li>Leaving the list only stops new entries. Positions already bought keep their weekly target, stop-loss and EMA
-          exits.</li>
-        <li>The <strong>Monthly signal</strong> column shows the setup and month of the signal that put the stock on the list.
-          The funnel’s first row counts the stocks on the list each week.</li>
-      </ul>
-      <h3>Weekly candles</h3>
-      <ul>
-        <li>Built from the same cleaned daily prices. Weeks end on Friday: open = first day’s open, high = highest high,
-          low = lowest low, close = last day’s close.</li>
-        <li><strong>EMA:</strong> <V k="w_ema"/>-week exponential moving average of weekly closes.</li>
-        <li><strong>Turnover:</strong> the median of daily close × volume within each week; the liquidity filter uses the
-          median of the last 26 weekly values (at least 13 needed).</li>
-        <li>A week in progress can be screened, but its results are provisional until Friday’s close. Backtests end on the
-          last completed week.</li>
-      </ul>
-      <h3>Reversal signal (all must hold; judged at the signal week’s Friday close)</h3>
-      <ol>
-        <li><strong>Strength:</strong> over the <V k="w_range_weeks"/> weeks before the signal week, the highest weekly high ÷
-          the lowest weekly low ≥ <V k="w_range" f={times}/>, and the <strong>low came before the high</strong>, so the move
-          was up and not down. If the same price occurs twice, its first occurrence counts.</li>
-        <li><strong>EMA rising:</strong> last week’s 10W EMA ÷ the EMA <V k="w_slope_window"/> weeks earlier − 1 ≥{' '}
-          <V k="w_min_slope" f={signedPct}/>.</li>
-        <li><strong>Consolidation near the EMA:</strong> in the signal week or the{' '}
-          {Math.max((p.w_near_weeks ?? 1) - 1, 0)} weeks before it (<V k="w_near_weeks"/> weeks checked), a weekly low between{' '}
-          <V k="w_low_lo" f={signedPct}/> and <V k="w_low_hi" f={signedPct}/> of that week’s own 10W EMA. Closes below the
-          EMA during the consolidation are allowed.</li>
-        <li><strong>Uptrend:</strong> the signal week closes <strong>above</strong> its 10W EMA.</li>
-        <li><strong>Reversal candle:</strong> the signal week’s close ÷ last week’s close − 1 is more than{' '}
-          <V k="w_min_ret" f={pct}/>, and its closing range is more than <V k="w_min_cr"/>.</li>
-        <li><strong>Eligibility:</strong> at least <V k="min_history"/> months of history, counted as{' '}
-          {Math.round((p.min_history ?? 0) * 52 / 12)} weekly closes, and a 26-week median daily turnover of at least{' '}
-          <V k="min_turnover_cr" f={crore}/>.</li>
-      </ol>
-      <h3>Entry</h3>
-      <ol>
-        <li><strong>Buy at signal close:</strong> closing range above <V k="w_cr_close"/>. The buy is made at the signal
-          week’s Friday close, whatever the execution setting.</li>
-        <li><strong>Buy above signal high:</strong> closing range above <V k="w_min_cr"/> and up to <V k="w_cr_close"/>. In the
-          following week only, the first day whose high is above the signal week’s high buys. It fills at that high, or at
-          the day’s open if it opens above it. If the high is not crossed that week, the signal expires.</li>
-        <li>A stock already held is skipped. If two signals of one stock trigger on the same day, only one entry is
-          made.</li>
-      </ol>
-      <h3>Exit (checked on daily prices, from the exact entry price)</h3>
-      <ul>
-        <li><strong>Target</strong> = entry × (1 + <V k="w_target" f={pct}/>). <strong>Stop-loss</strong> = entry × (1 −{' '}
-          <V k="w_stop" f={pct}/>).</li>
-        <li><strong>Entry day:</strong> when the buy filled during the day, only the close is compared (a close at or below the
-          stop exits at the stop; at or above the target exits at the target), because the order of the day’s low and high
-          against the fill is unknown. When the buy filled at the open, the day’s low and high count.</li>
-        <li><strong>Later days:</strong> an open at or below the stop exits at the open; an open at or above the target exits at
-          the open; otherwise a low at or below the stop exits at the stop and a high at or above the target exits at the
-          target. If both are touched on the same day, the stop is assumed to come first.</li>
-        <li><strong>Trend exit:</strong> a weekly close below the 10W EMA (including the entry week) sells{' '}
-          <V k="execution" f={weekExec}/>.</li>
-        <li>There is no time stop. If a stock’s prices stop for more than 5 trading days before the end of the test, it is sold
-          at its last close. An exit due after the last day is marked pending.</li>
-      </ul>
-      <h3>Weekly backtest</h3>
-      <ul>
-        <li>Runs day by day from the first trading day of the first signal month to the last completed week that ends in the
-          final valuation month. Portfolio value is recorded at each week’s last trading day.</li>
-        <li>Each day, exits are made before entries. New entries that day are ranked by the signal week’s close ÷ 26-week
-          low; free slots are filled from the top.</li>
-        <li>Position size, the <V k="min_alloc_frac" f={pct}/> minimum, <V k="slots"/> slots, <V k="capital" f={rupees}/>{' '}
-          starting cash and <V k="cost" f={pct}/> cost per side work as in the monthly backtest. Equity for sizing uses the
-          previous day’s closes. Idle cash earns <V k="cash_yield" f={pct}/> a year, compounded daily (252 days).</li>
-        <li><strong>All signals:</strong> every entry as its own equal trade with no slot limit, one position per stock at a
-          time.</li>
-        <li>Benchmarks and the equal-weight universe use Friday closes. Statistics are annualised on 52 weeks (volatility
-          × √52), the rolling chart shows 52-week returns, and the monthly labels become weekly (Weekly tab, best and worst
-          week, positive weeks, weeks beating). Trade statistics add average weeks held and the count of target, stop-loss
-          and EMA exits.</li>
-      </ul>
-      <h3>Weekly screener</h3>
-      <ul>
-        <li><strong>Signal week:</strong> the week containing the chosen date; defaults to the latest completed week.</li>
-        <li><strong>TRIGGERED:</strong> an entry happened during the week: a signal this week with a closing range above{' '}
-          <V k="w_cr_close"/> (bought at the close), or a break of last week’s signal high. Trigger = the fill price, with its
-          stop-loss and target. Week return and closing range show the signal candle’s values.</li>
-        <li><strong>BUY STOP:</strong> a reversal signal this week with a closing range up to <V k="w_cr_close"/>: buy above
-          this week’s high next week. Trigger, stop-loss and target are worked out from that high.</li>
-        <li><strong>WATCH:</strong> the trend rules (monthly list, strength, rising EMA) pass for next week and the low was near
-          the 10W EMA this week or last week. It needs a reversal week next week to signal.</li>
-        <li><strong>Rejected</strong> (All candidates only): on the monthly list and near the EMA this week, but no signal. The
-          Reason column lists every rule that failed.</li>
-        <li>Rows are ranked by status, then by close ÷ 26-week low. Each stock appears once. <strong>Export Excel</strong>{' '}
-          downloads every row that is not Rejected.</li>
-        <li><strong>Check exits:</strong> “Exit · Weekly close &lt; 10W EMA” or “Hold”. Target and stop-loss need your own entry
-          price, so they are not checked here.</li>
-        <li><strong>Chart:</strong> opens on weekly candles with the <V k="w_ema"/>-week EMA and marks the signal week.</li>
-      </ul>
-    </Section>
-
-    <Section id="rules-limits" title="13. Known limitations">
+    <Section id="rules-limits" title="12. Known limitations">
       <ul>
         <li><strong>Survivorship bias:</strong> today’s constituent list is used for every past month. Stocks that failed
           and left the index are missing, which flatters the backtest. Treat results as an upper bound.</li>
@@ -359,9 +248,6 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li>Volume rules use Yahoo’s daily share volume. If a split falls inside the comparison window and Yahoo has not
           adjusted that stock’s volume history, the volume ratio is distorted.</li>
         <li>Signals for a month in progress can change until the month-end close.</li>
-        <li><strong>Weekly:</strong> daily candles do not show the order of moves within a day. Moves on the same
-          day cannot be ordered, so a stop and target hit on the same day assume the stop came first. Stops and buy
-          triggers fill exactly at their level unless the day opens beyond it; real fills can be worse in fast markets.</li>
       </ul>
       <p className="rules-foot"><BookOpenText size={14}/> Rules output, not investment advice.</p>
     </Section>

@@ -4,7 +4,8 @@ Streamlit app that screens NSE indices for the monthly **EMA-reclaim breakout** 
 
 **Buy = Setup A or Setup B (month-end):**
 - **A · Reclaim** — previous close below the 12-month EMA, this close above it · month return ≥ 5% ·
-  closing range ≥ 0.80 · EMA flat or rising over the 6 months before the signal (±3% band).
+  closing range ≥ 0.80 · the 12M EMA (last month) has risen ≥ 20% from its lowest value of the past
+  12 months (Settings: 20%, 25% or 30%).
 - **B · Pullback reversal** — 12-month closing high made 2–5 months earlier (1–4 pullback candles) ·
   every close since the high at/above the EMA · EMA rising (≥ +3% in 6 months) · pullback average daily
   volume ≤ 0.8× the 12 months ending at the high · optional (off): reversal-month volume ≥ pullback average ·
@@ -14,17 +15,9 @@ Streamlit app that screens NSE indices for the monthly **EMA-reclaim breakout** 
 
 **Defaults:** universe Nifty Total Market, Setup B only (switch to A + B or A only in the sidebar).
 
-**Rank:** B · Pullback first, then A · Rising, then A · Flat; within each, Close / 12-month low.
+**Rank:** B · Pullback first, then A · Reclaim; within each, Close / 12-month low.
 **Exit:** close below EMA or Close/EMA > 1.7.
 **Portfolio:** 10 slots, unfilled slots stay in cash, new signals ignored when full.
-
-**Weekly timeframe (reversal from the 10-week EMA, Timeframe box):** scans only stocks on the monthly list
-(joined on a monthly Setup A or B signal, left on the monthly exit; each week uses the list from the last
-completed month-end) · 26-week high ÷ 26-week low ≥ 1.3 with the low first · 10W EMA up ≥ 2% over 6 weeks ·
-a weekly low within −5%…+3% of the 10W EMA in the signal week or the 2 weeks before · signal week closes above
-the 10W EMA with return > 4% and closing range > 0.75. Entry: closing range > 0.90 buys at the signal close,
-otherwise above the signal week's high the following week. Exit at +20% target, −7.5% stop (from the entry
-price, checked daily) or a weekly close below the 10W EMA. Full rules are on the dashboard's Rules page.
 
 Indices: Nifty 50, 100, 200, LargeMidcap 250, Smallcap 100, Smallcap 250, 500, Microcap 250, Total Market.
 
@@ -37,7 +30,6 @@ Indices: Nifty 50, 100, 200, LargeMidcap 250, Smallcap 100, Smallcap 250, 500, M
 | `frontend/` | React and Vite source plus the compiled dashboard in `dist/` |
 | `streamlit_legacy.py` | Original Streamlit interface |
 | `engine.py` | Signals, screener, portfolio simulation, analytics (pure pandas, no Streamlit) |
-| `engine_weekly.py` | Weekly reversal from the 10W EMA: monthly scan list, signals, entries, target/stop exits, daily simulation |
 | `data.py` | Constituent lists, per-stock Yahoo price store, Nifty 50 / 500 TRI benchmarks |
 | `requirements.txt` | Pinned dependencies |
 

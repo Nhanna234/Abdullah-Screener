@@ -7,15 +7,16 @@ SETUP A - RECLAIM, at month-end t (all must hold)
   A1. Cross       : Close[t-1] < EMA[t-1]  and  Close[t] > EMA[t]           (EMA on monthly closes)
   A2. Strength    : Close[t] / Close[t-1] - 1 >= min_ret
   A3. Close range : (Close - Low) / (High - Low) >= min_cr                  (signal month)
-  A4. EMA trend   : slope = EMA[t-1] / EMA[t-1-w] - 1  (measured BEFORE the signal candle,
-                    because the signal candle always pushes the EMA up)
-                    Rising >= +band | Flat within +/-band (if allowed) | Falling -> rejected
+  A4. EMA rise    : EMA[t-1] / min(EMA[t-13..t-1]) - 1 >= a_ema_rise   (20%, 25% or 30%)
+                    The 12-month EMA has risen that much from its lowest value of the 12 months
+                    before. Measured BEFORE the signal candle, because the signal candle always
+                    pushes the EMA up.
 
 SETUP B - PULLBACK REVERSAL in an uptrend, at month-end t (all must hold)
   B1. Recent high : the highest close of months t-12..t-1 was made in month t-k-1, 1 <= k <= b_kmax
                     (k = number of pullback candles between the high and the signal month)
   B2. Above EMA   : every close from the high month to t-1 is >= EMA
-  B3. EMA rising  : slope (as in A4) >= +band
+  B3. EMA rising  : slope = EMA[t-1] / EMA[t-1-w] - 1 >= +band  (measured before the signal candle)
   B4. Volume dry-up (switch): average daily volume of the k pullback months
                     <= b_vol_dry x average daily volume of the 12 months ending at the high month
   B5. Volume expansion (switch, off by default): signal-month average daily volume
@@ -25,7 +26,7 @@ SETUP B - PULLBACK REVERSAL in an uptrend, at month-end t (all must hold)
 
 COMMON to both: Close / 12-month low - 1 >= min_dist_low; Close / EMA <= exit_ext;
                 >= min_history months of data; median daily turnover >= min_turnover_cr
-RANK  : B (pullback) first, then A-Rising, then A-Flat; within a tier Close / 12-month low, desc.
+RANK  : B (pullback) first, then A (reclaim); within a tier Close / 12-month low, desc.
 EXIT  : month-end Close < EMA  or  Close / EMA > exit_ext.
 TRADES: decided at the month-end close, executed at the next trading day's open (or the close).
 PORTFOLIO: `slots` equal slots; empty slots stay in cash (earning cash_yield) until new
@@ -39,7 +40,7 @@ import pandas as pd
 
 DEFAULTS = dict(
     ema_span=12, min_ret=0.05, min_cr=0.80, min_dist_low=0.30, low_lookback=12,
-    slope_window=6, flat_band=0.03, allow_flat=True, exit_ext=1.70,
+    slope_window=6, flat_band=0.03, a_ema_rise=0.20, exit_ext=1.70,
     min_history=24, min_turnover_cr=1.0,
     slots=10, min_alloc_frac=0.20, cost=0.004, cash_yield=0.06,
     execution="next_open", capital=1_000_000.0,
@@ -49,8 +50,9 @@ DEFAULTS = dict(
 )
 FIELDS = ("Open", "High", "Low", "Close", "Volume")
 B_KMAX_LIMIT = 6                     # pullback lengths computed up to this; UI allows 1..6
-TIER = {1: "B · Pullback", 2: "A · Rising", 3: "A · Flat"}
-TIER_ORDER = {"B · Pullback": 0, "A · Rising": 1, "A · Flat": 2, "A · Falling": 3, "B · Not rising": 4}
+TIER = {1: "B · Pullback", 2: "A · Reclaim"}
+TIER_ORDER = {"B · Pullback": 0, "A · Reclaim": 1, "B · Not rising": 2}
+A_EMA_RISE_CHOICES = (0.20, 0.25, 0.30)          # Setup A: allowed EMA-rise thresholds (Settings)
 
 
 # ════════════════════════════════════════════════════════════ monthly data
@@ -100,6 +102,8 @@ def compute_indicators(m: dict, P: dict) -> dict:
         "ret": C / C.shift(1) - 1,
         "cr": ((C - L) / (H - L)).where(H > L),
         "slope": E.shift(1) / E.shift(1 + P["slope_window"]) - 1,
+        # Setup A: last month's EMA vs the lowest EMA of months t-13..t-1
+        "ema_rise": E.shift(1) / E.shift(1).rolling(13, min_periods=13).min() - 1,
         "ext": C / E,
         "low12": low,
         "score": C / low,
@@ -144,14 +148,13 @@ def _rules(ind: dict, P: dict) -> dict:
         (ind["turn"] >= P["min_turnover_cr"] * 1e7) & ind["C"].notna()
     r["dist"] = ind["score"].notna() & (ind["score"] - 1 >= P["min_dist_low"])
     r["ext"] = (ind["ext"] <= P["exit_ext"]) if P["exit_ext"] else pd.DataFrame(True, ind["C"].index, ind["C"].columns)
-    r["rising"] = ind["slope"] >= P["flat_band"]
-    r["flat"] = (ind["slope"] >= -P["flat_band"]) & ~r["rising"]
+    r["rising"] = ind["slope"] >= P["flat_band"]                       # Setup B
     # Setup A
     r["a_cross"] = r["eligible"] & ind["cross"]
     r["a_ret"] = r["a_cross"] & (ind["ret"] >= P["min_ret"])
     r["a_cr"] = r["a_ret"] & (ind["cr"] >= P["min_cr"])
     r["a_common"] = r["a_cr"] & r["dist"] & r["ext"]
-    r["a_sig"] = r["a_common"] & ((r["rising"] | r["flat"]) if P["allow_flat"] else r["rising"])
+    r["a_sig"] = r["a_common"] & (ind["ema_rise"] >= P["a_ema_rise"])
     # Setup B
     k = ind["b_k"]
     r["b_struct"] = r["eligible"] & (k >= 1) & (k <= P["b_kmax"]) & ind["b_above"]
@@ -173,16 +176,17 @@ def _rules(ind: dict, P: dict) -> dict:
 
 
 def compute_signals(ind: dict, P: dict):
-    """Returns (signal bool frame, tier frame 1=B 2=A-Rising 3=A-Flat, funnel DataFrame)."""
+    """Returns (signal bool frame, tier frame 1=B 2=A, funnel DataFrame)."""
     r = _rules(ind, P)
     sig = r["a_sig"] | r["b_sig"]
-    tier = pd.DataFrame(np.where(r["b_sig"], 1, np.where(r["rising"], 2, 3)), ind["C"].index, ind["C"].columns)
+    tier = pd.DataFrame(np.where(r["b_sig"], 1, 2), ind["C"].index, ind["C"].columns)
     funnel = pd.DataFrame({
         "Eligible": r["eligible"].sum(axis=1),
         "A: crossed above EMA": r["a_cross"].sum(axis=1),
         "A: + return": r["a_ret"].sum(axis=1),
         "A: + closing range": r["a_cr"].sum(axis=1),
         "A: + 12M-low & extension": r["a_common"].sum(axis=1),
+        "A: + EMA rise": r["a_sig"].sum(axis=1),
         "B: uptrend + 1-k pullback above EMA": r["b_struct"].sum(axis=1),
         "B: + low near EMA": r["b_zone"].sum(axis=1),
         "B: + EMA rising": r["b_rising"].sum(axis=1),
@@ -190,8 +194,7 @@ def compute_signals(ind: dict, P: dict):
         "B: + reversal candle": r["b_rev"].sum(axis=1),
         "Signals": sig.sum(axis=1),
         "B · Pullback": r["b_sig"].sum(axis=1),
-        "A · Rising": (r["a_sig"] & r["rising"]).sum(axis=1),
-        "A · Flat": (r["a_sig"] & ~r["rising"]).sum(axis=1),
+        "A · Reclaim": r["a_sig"].sum(axis=1),
     })
     return sig, tier, funnel
 
@@ -221,13 +224,14 @@ def screen_month(ind: dict, P: dict, t, names: dict, inds: dict) -> pd.DataFrame
             why.append(f"turnover Rs {0 if pd.isna(turn) else turn / 1e7:.1f} cr < {P['min_turnover_cr']:g} cr")
         slope_txt = f"{0 if pd.isna(sl) else sl:+.1%} in {P['slope_window']}m"
         if is_a:
-            tier = "A · Rising" if sl >= P["flat_band"] else ("A · Flat" if sl >= -P["flat_band"] else "A · Falling")
+            tier = "A · Reclaim"
             if not (ret >= P["min_ret"]):
                 why.append(f"return {ret:.1%} < {P['min_ret']:.0%}")
             if not (cr >= P["min_cr"]):
                 why.append(f"closing range {0 if pd.isna(cr) else cr:.2f} < {P['min_cr']:.2f}")
-            if tier == "A · Falling" or (tier == "A · Flat" and not P["allow_flat"]) or pd.isna(sl):
-                why.append(f"EMA {tier.split(' · ')[1].lower()} ({slope_txt})")
+            rise = ind["ema_rise"].at[t, s]
+            if not (rise >= P["a_ema_rise"]):
+                why.append(f"EMA up {0 if pd.isna(rise) else rise:.0%} from its 12M low (needs {P['a_ema_rise']:.0%})")
         else:
             tier = "B · Pullback" if sl >= P["flat_band"] else "B · Not rising"
             if tier != "B · Pullback":
@@ -251,6 +255,7 @@ def screen_month(ind: dict, P: dict, t, names: dict, inds: dict) -> pd.DataFrame
                      "Status": "SIGNAL" if not why else "Rejected", "Setup": tier,
                      "Close": c, "EMA": e, "Month return": ret, "Closing range": cr,
                      "Low vs EMA": lve, "Above 12M low": sc - 1, "Close/EMA": ext, "EMA slope": sl,
+                     "EMA rise": ind["ema_rise"].at[t, s] if is_a else np.nan,
                      "Pullback months": k if is_b else np.nan,
                      "Pullback vol x": ind["b_vol_ratio"].at[t, s] if is_b else np.nan,
                      "Reversal vol x": ind["b_rev_vol"].at[t, s] if is_b else np.nan,
@@ -397,20 +402,19 @@ def ew_universe(ind, months, start_idx, end_idx) -> pd.Series:
 
 
 # ═══════════════════════════════════════════════════════════ analytics
-def perf_stats(v: pd.Series, rf: float, periods: int = 12) -> dict:
-    """periods: return periods per year (12 for monthly values, 52 for weekly)."""
+def perf_stats(v: pd.Series, rf: float) -> dict:
     v = v.dropna()
     r = v.pct_change().dropna()
     if len(r) < 1:
         return {}
-    yrs = len(r) / periods
+    yrs = len(r) / 12
     dd = v / v.cummax() - 1
     under = (dd < 0).astype(int)
     longest = under.groupby((under == 0).cumsum()).sum().max()
-    vol = r.std() * np.sqrt(periods) if len(r) > 1 else np.nan
-    down = r[r < 0].std() * np.sqrt(periods) if (r < 0).sum() > 1 else np.nan
+    vol = r.std() * np.sqrt(12) if len(r) > 1 else np.nan
+    down = r[r < 0].std() * np.sqrt(12) if (r < 0).sum() > 1 else np.nan
     cagr = (v.iloc[-1] / v.iloc[0]) ** (1 / yrs) - 1 if yrs > 0 else np.nan
-    ex = r.mean() * periods - rf
+    ex = r.mean() * 12 - rf
     return {"Total return": v.iloc[-1] / v.iloc[0] - 1,
             "CAGR": cagr if yrs >= 1 else np.nan,
             "Volatility (ann.)": vol,
@@ -423,14 +427,14 @@ def perf_stats(v: pd.Series, rf: float, periods: int = 12) -> dict:
             "Positive months": (r > 0).mean()}
 
 
-def relative_stats(strat: pd.Series, bench: pd.Series, periods: int = 12) -> dict:
+def relative_stats(strat: pd.Series, bench: pd.Series) -> dict:
     a = pd.concat([strat.pct_change(), bench.pct_change()], axis=1).dropna()
     if len(a) < 6:
         return {}
     s, b = a.iloc[:, 0], a.iloc[:, 1]
     beta = np.cov(s, b)[0, 1] / b.var()
     up, dn = b > 0, b < 0
-    return {"Beta": beta, "Alpha (ann.)": (s.mean() - beta * b.mean()) * periods,
+    return {"Beta": beta, "Alpha (ann.)": (s.mean() - beta * b.mean()) * 12,
             "Correlation": s.corr(b),
             "Up capture": s[up].mean() / b[up].mean() if up.any() else np.nan,
             "Down capture": s[dn].mean() / b[dn].mean() if dn.any() else np.nan,
