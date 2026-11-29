@@ -4,8 +4,8 @@ Streamlit app that screens NSE indices for the monthly **EMA-reclaim breakout** 
 
 **Buy = Setup A or Setup B (month-end):**
 - **A · Reclaim** — previous close below the 12-month EMA, this close above it · month return ≥ 5% ·
-  closing range ≥ 0.80 · the 12M EMA (last month) has risen ≥ 20% from its lowest value of the past
-  12 months (Settings: 20%, 25% or 30%).
+  closing range ≥ 0.80 · the 12M EMA (signal month included) has risen ≥ 20% from its lowest value of
+  the past 12 months (Settings: 20%, 25% or 30%).
 - **B · Pullback reversal** — 12-month closing high made 2–5 months earlier (1–4 pullback candles) ·
   every close since the high at/above the EMA · EMA rising (≥ +3% in 6 months) · pullback average daily
   volume ≤ 0.8× the 12 months ending at the high · optional (off): reversal-month volume ≥ pullback average ·

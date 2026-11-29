@@ -96,11 +96,12 @@ export default function Rules({ params, defaults, indices, bench }) {
           median of the last 6 monthly values (at least 3 needed).</li>
         <li><strong>EMA:</strong> <V k="ema_span"/>-month exponential moving average of monthly closes, starting from the
           first available close.</li>
-        <li><strong>EMA slope</strong> (Setup B): EMA at last month ÷ EMA <V k="slope_window"/> months before that − 1.</li>
-        <li><strong>EMA rise</strong> (Setup A): EMA at last month ÷ the lowest EMA of the 13 monthly values from 13 months
-          ago to last month − 1. It shows how far the EMA has climbed from its low of the past year.</li>
-        <li>Both are measured <em>before</em> the signal month, because a close above the EMA always lifts the EMA that
-          month and a close below always lowers it.</li>
+        <li><strong>EMA slope</strong> (Setup B): EMA at last month ÷ EMA <V k="slope_window"/> months before that − 1. It is
+          measured <em>before</em> the signal month, because a close above the EMA always lifts the EMA that month and a
+          close below always lowers it.</li>
+        <li><strong>EMA rise</strong> (Setup A): the signal month’s EMA ÷ the lowest EMA of the 13 monthly values from 12
+          months ago to the signal month − 1. It shows how far the EMA has climbed from its low of the past year, and it
+          includes the signal month.</li>
         <li><strong>12-month low:</strong> lowest monthly low of the last 12 months, including the signal month.
           Distance above it = close ÷ 12-month low − 1.</li>
         <li><strong>Extension:</strong> close ÷ EMA.</li>

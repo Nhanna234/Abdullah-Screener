@@ -7,10 +7,9 @@ SETUP A - RECLAIM, at month-end t (all must hold)
   A1. Cross       : Close[t-1] < EMA[t-1]  and  Close[t] > EMA[t]           (EMA on monthly closes)
   A2. Strength    : Close[t] / Close[t-1] - 1 >= min_ret
   A3. Close range : (Close - Low) / (High - Low) >= min_cr                  (signal month)
-  A4. EMA rise    : EMA[t-1] / min(EMA[t-13..t-1]) - 1 >= a_ema_rise   (20%, 25% or 30%)
-                    The 12-month EMA has risen that much from its lowest value of the 12 months
-                    before. Measured BEFORE the signal candle, because the signal candle always
-                    pushes the EMA up.
+  A4. EMA rise    : EMA[t] / min(EMA[t-12..t]) - 1 >= a_ema_rise   (20%, 25% or 30%)
+                    The 12-month EMA, including the signal month, has risen that much from its
+                    lowest value of the last 12 months.
 
 SETUP B - PULLBACK REVERSAL in an uptrend, at month-end t (all must hold)
   B1. Recent high : the highest close of months t-12..t-1 was made in month t-k-1, 1 <= k <= b_kmax
@@ -102,8 +101,8 @@ def compute_indicators(m: dict, P: dict) -> dict:
         "ret": C / C.shift(1) - 1,
         "cr": ((C - L) / (H - L)).where(H > L),
         "slope": E.shift(1) / E.shift(1 + P["slope_window"]) - 1,
-        # Setup A: last month's EMA vs the lowest EMA of months t-13..t-1
-        "ema_rise": E.shift(1) / E.shift(1).rolling(13, min_periods=13).min() - 1,
+        # Setup A: this month's EMA vs the lowest EMA of months t-12..t
+        "ema_rise": E / E.rolling(13, min_periods=13).min() - 1,
         "ext": C / E,
         "low12": low,
         "score": C / low,
