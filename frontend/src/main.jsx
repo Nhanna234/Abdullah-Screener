@@ -28,7 +28,7 @@ const pct = value => Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : '
 const rupee = value => Number.isFinite(value) ? '₹' + num(value, 0) : '—'
 const monthLabel = value => value ? new Date(value + '-01T00:00:00Z').toLocaleDateString('en-GB',
   { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'
-const percentPattern = /return|drawdown|volatility|cash %|exposure|expectancy|slope|above 12m low|low vs ema|win rate|avg win|avg loss|positive months|months beating|alpha|share of profit/i
+const percentPattern = /return|drawdown|volatility|cash %|exposure|expectancy|slope|above 12m low|low vs ema|win rate|avg win|avg loss|positive months|months beating|alpha|share of profit|cagr|best month|worst month|ema rise/i
 function format(value, key) {
   if (value == null) return '—'
   if (typeof value !== 'number') return String(value)
