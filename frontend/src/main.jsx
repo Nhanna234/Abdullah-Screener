@@ -226,7 +226,11 @@ function Backtest({ report, download, exporting }) {
     </Panel>
     <div className="analysis"><div className="analysis-nav" aria-label="Backtest report">{Object.keys(REPORT_TABS).map(label =>
       <button type="button" key={label} className={section === label ? 'active' : ''} aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}</div>
-      <Panel title={title} hint={section === 'Holdings' ? holdingsHint(report) : undefined}><Table rows={report[tableKey]}/></Panel>
+      <Panel title={title} hint={section === 'Holdings' && report.holdings ? holdingsHint(report) : undefined}>
+        {section === 'Holdings' && !report.holdings
+          ? <div className="empty">Holdings were not included in this result, which means the app server is still running an older version. Run the backtest again; if this message stays, reboot the app from your Streamlit Community Cloud dashboard.</div>
+          : <Table rows={report[tableKey]}/>}
+      </Panel>
     </div>
     <details className="panel details"><summary>Trade statistics</summary><Table rows={report.tradeMetrics}/></details>
     <details className="panel details"><summary>Benchmark sources</summary><Table rows={Object.entries(report.sources).map(([Benchmark,Source])=>({Benchmark,Source}))}/></details>
