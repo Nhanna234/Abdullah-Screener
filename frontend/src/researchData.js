@@ -12,6 +12,102 @@ export const RESEARCH_UPDATED = '10 Dec 2026'
 
 export const STUDIES = [
   {
+    id: 'ranked-start-date',
+    date: '10 Dec 2026',
+    title: 'Ranked book: returns, drawdowns and recovery time by start month',
+    summary: 'The Ranked book (Backtest → Portfolio rule) started in each of the 56 months from Jan-2022 to Aug-2026 and valued at Nov-2026, through the app’s own engine, compared with the first-come rule and the equal-weight universe. Default settings: Total Market, Setup B, 10 slots, quarterly rebalance, hold while in the top 15, demergers adjusted. Drawdowns and recoveries are measured on month-end values.',
+    items: [
+      {
+        q: 'Does the start month still change the return?',
+        a: 'Over the same period, hardly at all. Over “start until today” it still does, because the market itself was very different in each window. CAGR ranges from 11% to 51% by start month (first come: −8% to 42%), and the ranked line follows the shape of the equal-weight universe, typically 9–20 points a year above it (median 14).',
+        points: [
+          'Same window, Nov-2024 → Nov-2026: the 29 cohorts that were already 6+ months old earned 27.2% to 28.4%. First come: −23.1% to +21.5%. Including the 6 younger cohorts the range is 27.1% to 36.6%, because they had not yet converged.',
+          'The lowest CAGRs come from starts in Jul–Dec 2024, right before the sell-off. That is market timing, which no portfolio rule can remove: the equal-weight universe started in those months earns only about 4–6% a year too.',
+          'CAGR is shown only for cohorts with at least 12 months (47 of 56); annualising a few months of return is misleading.',
+        ],
+        tables: [{
+          caption: 'By start period: median CAGR (12+ month cohorts), median max drawdown, worst loss vs money invested',
+          columns: ['Start period', 'Ranked: CAGR', 'First come: CAGR', 'Equal-weight: CAGR', 'Ranked: max DD', 'First come: max DD', 'Ranked: worst vs start', 'First come: worst vs start'],
+          rows: [
+            ['2022 (12)', '41.2%', '30.0%', '26.9%', '−26.5%', '−24.0%', '−18.6%', '−14.6%'],
+            ['2023 (12)', '41.5%', '22.9%', '24.7%', '−26.5%', '−26.0%', '−8.3%', '−2.2%'],
+            ['2024 H1 (6)', '26.2%', '5.6%', '12.7%', '−26.1%', '−30.9%', '−12.3%', '−26.8%'],
+            ['2024 H2 (6)', '13.4%', '−4.3%', '5.7%', '−24.4%', '−29.0%', '−25.4%', '−32.3%'],
+            ['2025 (12)', '24.9%', '4.5%', '8.6%', '−12.6%', '−18.3%', '−13.3%', '−16.8%'],
+            ['2026 Jan–Aug (8)', '+17.0% total', '+0.8% total', '+5.3% total', '−6.5%', '−11.9%', '−6.5%', '−10.2%'],
+          ],
+          note: 'Worst vs start is the worst of the group: the deepest any cohort in it fell below the money it started with.',
+        }],
+        image: { src: './research/7_ranked_cagr_by_start.png', alt: 'CAGR by start month: ranked book, first come and equal-weight universe' },
+      },
+      {
+        q: 'How deep are the drawdowns, and does that depend on the start month?',
+        a: 'Every cohort invested in Sep-2024 went through the same fall, −24% to −27% from the Sep-2024 peak to the Feb-2025 trough, whatever month it started. Under first come the same sell-off cost anywhere from −20% to −40% depending on the start month.',
+        points: [
+          'Median max drawdown: Ranked −26.1%, first come −23.8%, equal-weight universe −21.5%. The worst: Ranked −27.1%, first come −39.8%.',
+          'The Ranked book falls a little deeper than the market because it owns the most extended stocks (ranked by close ÷ 12-month low), and those fall hardest when momentum breaks. Two months, Jan–Feb 2025, took 23 points off it.',
+          'Same window, Nov-2024 → Nov-2026: the worst drawdown ranges from −21.5% to −24.4% across start months (spread 2.8 points). First come: −19.6% to −39.0% (spread 19.4 points).',
+          'Smaller falls in the Jan-2022 cohort’s history: −7.5% (Jan–Feb 2022), −18.1% (Apr–Jun 2022), −15.4% (Dec-2022 to Feb-2023). Across all cohorts: −6% to −17% from Jun-2025 to Mar-2026 depending on the peak, and a current dip of about −5% to −9% since Aug/Sep-2026, not yet recovered at Nov-2026.',
+        ],
+        image: { src: './research/9_ranked_underwater_paths.png', alt: 'Drawdown paths of all 56 start months: first come versus ranked book' },
+      },
+      {
+        q: 'How long did it take to recover?',
+        a: 'This is the Ranked book’s weak spot. From the Sep-2024 peak it took 20 months to get back (May-2026): 5 months falling and 15 recovering. Every cohort that started before Aug-2024 went through exactly this. First come recovered from its own worst fall in a median 8 months, and the equal-weight universe in 9.',
+        points: [
+          'Longest time below a previous peak: 19 month-ends for every cohort that held through 2024-25 (first come: median 13, but up to 28).',
+          'Earlier falls recovered quickly: Apr–Jun 2022 in 5 months after the trough, Dec-2022 to Feb-2023 in 2, and the early-2026 fall in 1–2 months (Apr/May-2026).',
+          'Share of month-ends spent below a previous peak: median 61% (first come 67%, equal-weight 58%). With month-end values, even a small dip counts.',
+        ],
+        tables: [{
+          caption: 'The 2024-25 fall, Jan-2022 cohort (month-end values)',
+          columns: ['', 'Ranked book', 'First come (current)', 'Equal-weight universe'],
+          rows: [
+            ['Peak', 'Sep-2024', 'Sep-2024', 'Sep-2024'],
+            ['Trough', 'Feb-2025', 'Feb-2025', 'Feb-2025'],
+            ['Fall', '−26.5%', '−23.2%', '−21.5%'],
+            ['Back to the peak', 'May-2026', 'May-2025', 'Jun-2025'],
+            ['Months trough → peak', '15', '3', '4'],
+            ['Months peak → peak', '20', '8', '9'],
+            ['Same episode across cohorts', 'All 30 starts up to Jun-2024: −25.7% to −27.1%, 15 months to recover', 'Depth −20% to −34%, recovery 3 to 19 months, 8 cohorts still below that peak', '−21.5%, 4 months'],
+          ],
+        }],
+        image: { src: './research/8_ranked_drawdown_recovery_by_start.png', alt: 'Max drawdown and months from peak to recovery by start month, first come versus ranked book' },
+      },
+      {
+        q: 'Why did the 2024-25 recovery take so long?',
+        a: 'Not because the rebound was weak: from the Feb-2025 trough to Jun-2025 the book gained 30%, a little more than the equal-weight universe (28%). It took 20 months because the hole was deeper and the book then lost ground twice: whipsaws in Jul–Sep 2025, and a second sell-off in Jan–Mar 2026.',
+        points: [
+          'Path of the Jan-2022 cohort against its Sep-2024 peak: −5% (Oct-24), −17% (Jan-25), −26.5% (Feb-25), −4.6% (Jun-25, a near miss), −10.5% (Sep-25), −4% (Oct-25), −15% (Mar-26), +8.7% (May-26, recovered), +24% (Sep-26).',
+          '2025 whipsaws: several new buys (COHANCE, CHAMBLFERT, KITEX, HEGAM) hit the EMA exit within 1–4 months; from Jun to Sep 2025 the book slipped from −4.6% to −10.5% while the equal-weight universe stayed flat. Jan–Mar 2026: SHAILY, GABRIEL, CHOICEIN, IIFL, UJJIVANSFB and CUB exited in the second fall.',
+          'The qualified list collapsed from 104–133 stocks before the fall to 24 in Feb-2025 and stayed between 22 and 49 through Nov-2026. Every month the book chose from a thin list.',
+          'The former leaders that broke trend in the fall rebounded more (median +29% over 8 months) than the stocks still qualified (+17%), but the rule can only buy them again after a fresh pullback signal.',
+          'This is the price of start-date independence: every investor owns the same book, so everyone goes through the same drawdown at the same time and for the same length. There is no “lucky” cohort that avoided it.',
+        ],
+      },
+      {
+        q: 'What did it mean for an investor’s own money?',
+        a: 'The worst case was starting right at the top. A Sep-2024 start was 24.4% below the money invested at the Feb-2025 trough, spent 19 month-ends below it and got back in May-2026. Under first come the worst start was 32.3% below, for 26 month-ends.',
+        points: [
+          '36 of 56 Ranked cohorts were below their starting money at some month-end, typically by 10.7% at the worst (median). First come: 42 of 56, median 9.8%.',
+          'At Nov-2026, only 1 Ranked cohort is below its starting money (Jul-2026 start, −0.1%). First come: 10.',
+          'Starts in 2022–2023 never fell more than 19% below the money invested, because they had built gains before the 2024-25 fall.',
+        ],
+        image: { src: './research/10_ranked_loss_vs_start.png', alt: 'Worst loss versus money invested and month-ends below start, by start month' },
+      },
+      {
+        q: 'So is the Ranked book better?',
+        a: 'More consistent, and better on return per unit of drawdown: median Calmar ratio (CAGR ÷ max drawdown) 1.52, against 0.61 for first come and 0.98 for the equal-weight universe. But it is not safer. The fall is slightly deeper than first come, recovery was much slower in 2024-26, and the return advantage is probably overstated.',
+        points: [
+          'The return uplift comes mostly from ranking within today’s index list (see “Making the strategy start-date-proof”): treat 35% CAGR as an upper bound.',
+          'Month-end values hide falls within a month; real drawdowns were deeper.',
+          'Jan-2022 to Nov-2026 contains one big sell-off. Recovery behaviour rests on that one episode.',
+          'Ideas to shorten recovery (not yet tested): hold cash when the qualified list is very thin, let Setup A reclaims re-qualify former leaders sooner, or rebalance monthly so the book rotates faster after a crash.',
+        ],
+      },
+    ],
+  },
+  {
     id: 'ranked-book',
     date: '10 Dec 2026',
     title: 'Making the strategy start-date-proof: a ranked, rebalanced book',
