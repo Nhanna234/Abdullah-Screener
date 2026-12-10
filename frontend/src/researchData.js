@@ -12,6 +12,104 @@ export const RESEARCH_UPDATED = '10 Dec 2026'
 
 export const STUDIES = [
   {
+    id: 'ranked-book',
+    date: '10 Dec 2026',
+    title: 'Making the strategy start-date-proof: a ranked, rebalanced book',
+    summary: 'Goal: any two people running the strategy for more than 6 months should hold at least 9 of the same 10 stocks, and the start month should stop deciding the result. 163 portfolio rules × 56 start months (Jan-2022 to Aug-2026, valued at Nov-2026), same signals and costs as the app, demergers adjusted. Research only: the app still uses the current rule.',
+    items: [
+      {
+        q: 'Why does the current rule make results depend on the start month?',
+        a: 'Because the portfolio depends on its own history. Slots go to whoever signals first, new signals are ignored while the book is full, and winners are held for years, so two cohorts a month apart catch different stocks and stay different.',
+        points: [
+          'To fix that, the holdings must be (almost) a function of today’s data only, not of when you started.',
+          'The research simulator reproduces the app’s engine exactly under the current rule (identical final values and identical holdings in every month, all 56 start dates), so only the portfolio rule was changed in the tests; signals, EMA, execution at next open and 0.4% costs are the app’s own.',
+        ],
+      },
+      {
+        q: 'What rule was tested instead?',
+        a: 'A ranked, qualified book: keep a list of every stock whose buy signal is still “alive”, rank that list, and on fixed calendar months swap out holdings that have dropped down the ranking for the best-ranked ones.',
+        points: [
+          'Qualified list (each month-end): stocks that gave a buy signal and have not since closed a month below the 12M EMA or above 1.7× the EMA — the stocks the strategy would still own with unlimited slots.',
+          'Rank by a score (tested: Close ÷ 12-month low, 6-month return, 12-1 month return).',
+          'Rebalance months are the same for everyone (tested monthly, quarterly, half-yearly): sell holdings ranked below a buffer (10, 15 or 20), then fill free slots from the top of the ranking.',
+          'Between rebalances the usual exits still apply (close below the EMA, Close/EMA > 1.7) and freed slots are refilled from the ranking.',
+          'Also varied: how long a signal stays valid (any time / 12 / 6 months) and whether to reset to equal weights at each rebalance — 162 variants in all.',
+        ],
+      },
+      {
+        q: 'Did it reach the 90% similarity target?',
+        a: 'Yes, every one of the 162 ranked variants did, against 32% today. The recommended version (rank by Close ÷ 12-month low, hold while in the top 15, rebalance quarterly) has 99.5% of mature cohort pairs sharing at least 9 of 10 stocks.',
+        points: [
+          'Measure: for every month from Jan-2023, every pair of cohorts that have been live for at least 6 months; the share of pairs whose holdings overlap at least 90%.',
+          'A new cohort converges with everyone else in a median of 3 months (current rule: 33.5 months, and 27 cohorts never got there). The three cohorts that “never” converge under the new rule are simply the three youngest (Jun–Aug 2026).',
+          'Same-window spread (the pure start-date effect) falls from 45 points to 1 point over Nov-2024 → Nov-2026.',
+        ],
+        tables: [{
+          caption: 'Nifty Total Market, 56 start months — current rule vs recommended ranked book',
+          columns: ['Measure', 'Current rule', 'Ranked book (score, top-15, quarterly)'],
+          rows: [
+            ['Mature cohort pairs sharing ≥ 9 of 10 stocks', '32%', '99.5%'],
+            ['Mean pairwise overlap', '58%', '99%'],
+            ['Months for a new cohort to reach 90% overlap (median)', '33.5', '3'],
+            ['Same-window spread, Nov-24 → Nov-26', '45 pts', '1 pt'],
+            ['Same-window spread, Nov-25 → Nov-26', '35 pts', '1 pt'],
+            ['Same-window median return, Nov-24 → Nov-26', '+2.4%', '+27.9%'],
+            ['Median CAGR [range]', '14.8% [−7.7%, 42.4%]', '35.4% [11.0%, 51.1%]'],
+            ['Jan-2022 start, CAGR', '32.5%', '40.2%'],
+            ['Max drawdown, median / worst', '−23.8% / −39.8%', '−26.1% / −27.1%'],
+            ['Cohorts beating the equal-weight universe', '18 / 56', '56 / 56'],
+            ['Trades per year (median)', '30', '44'],
+          ],
+        }],
+        image: { src: './research/5_similarity_current_vs_ranked.png', alt: 'Share of mature cohort pairs with at least 90% common holdings, current rule vs ranked book, by month' },
+      },
+      {
+        q: 'Is the recommended setting a lucky pick?',
+        a: 'No. With the same ranking score, all nine combinations of buffer (10/15/20) and rebalance frequency (monthly/quarterly/half-yearly) gave 97–100% similarity and 29–37% median CAGR — a flat plateau, not a peak.',
+        points: [
+          'Quarterly with a top-15 buffer was picked as the middle of the plateau: fewer trades than monthly, faster replacement of laggards than half-yearly.',
+          'Not driven by one stock: for the Jan-2022 cohort the biggest contributors were LAURUSLABS, GALLANTT and TITAGARH. In a close variant (top-20 buffer, quarterly) removing the top three contributors cuts CAGR from 40.3% to 31.1%; under the current rule the same test cuts 32.5% to 18.6%.',
+          'Results hold on raw (unadjusted) prices too: 99.5% similarity, 33.6% median CAGR, but a deeper median drawdown (−31.8%), because demerger price drops look like crashes in unadjusted data.',
+        ],
+        image: { src: './research/6_same_window_current_vs_ranked.png', alt: 'Return over the same window by start month, current rule vs ranked book' },
+      },
+      {
+        q: 'Should we trust the higher returns?',
+        a: 'Only partly. The consistency gain is real in every universe, but the return gain mostly vanishes in Nifty 100, the one list whose membership barely changes. Most of the 35%-vs-15% uplift is probably look-ahead from using today’s index lists.',
+        points: [
+          'Ranking by recent strength inside today’s constituent list favours stocks that are in the list because they went up — the same bias found in the Momentum Lab study.',
+          'In Nifty 100 the ranked book returns a median 15.8% vs 13.3%, has a deeper median drawdown (−20.7% vs −11.7%) and still trails the equal-weight index in most cohorts (7 of 56).',
+          'So the honest case for the change is consistency (everyone owns the same book, the start date stops mattering), not a higher return. Treat broad-universe returns as an upper bound until historical index constituents are available.',
+          'Cost of the change: about 44 trades a year instead of 30.',
+        ],
+        tables: [{
+          caption: 'Universe check (ranked candidates: score ranking, any signal age, no reweight)',
+          columns: ['Universe', 'Similarity ≥ 90%', 'Spread Nov-24→26', 'Median CAGR', 'Beat equal-weight', 'Median max DD'],
+          rows: [
+            ['Total Market', '32% → 99.5%', '45 → 1 pt', '14.8% → 35.4%', '18 → 56 / 56', '−23.8% → −26.1%'],
+            ['Nifty 500', '27% → 97–100%', '32 → 1–3 pts', '12.5% → 36–44%', '23 → 56 / 56', '−24% → −25% to −30%'],
+            ['Nifty 200', '29% → 97–100%', '60 → 5–13 pts', '17.3% → 29–33%', '16 → 56 / 56', '−15% → −20% to −23%'],
+            ['Nifty 100', '37% → 98%', '22 → 9 pts', '13.3% → 15.8%', '10 → 7 / 56', '−11.7% → −20.7%'],
+            ['Smallcap 250', '50% → 99–100%', '30 → 1–6 pts', '16.7% → 30–31%', '23 → 55–56 / 56', '−23% → −27% to −29%'],
+          ],
+          note: 'Arrows read current rule → ranked book. Ranges cover the leading candidate variants.',
+        }],
+      },
+      {
+        q: 'What is the proposed rule for the app?',
+        a: 'Keep today’s signals and exits, but replace “first come, first served” with a ranked book rebalanced at the end of Jan, Apr, Jul and Oct. Not yet implemented — offered as a selectable portfolio rule so both can be compared.',
+        points: [
+          '1. Qualified list: stocks with a buy signal (chosen setup) whose trend has stayed intact since — no month-end close below the 12M EMA, never above 1.7× EMA.',
+          '2. Rank by Close ÷ 12-month low.',
+          '3. Quarterly rebalance: sell holdings ranked below 15th, fill free slots with the top-ranked qualified stocks not held (traded at the next open).',
+          '4. Every month: the usual exits; freed slots refilled from the ranking.',
+          '5. Position size unchanged: portfolio value ÷ number of slots.',
+        ],
+        note: 'Full write-up: research/ema-reclaim-robust-portfolio-rules-2026-12-10.md in the Claude project.',
+      },
+    ],
+  },
+  {
     id: 'start-date',
     date: '10 Dec 2026',
     title: 'Start-date sensitivity of returns, drawdown and holdings',
