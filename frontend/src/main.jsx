@@ -20,9 +20,10 @@ const DEFAULTS = {
   min_turnover_cr: 1, slots: 10, min_alloc_frac: .2, cost: .004, cash_yield: .06,
   execution: 'next_open', capital: 1000000, setups: 'B', b_kmax: 4, b_low_lo: -.1,
   b_low_hi: .05, b_min_ret: .05, b_min_cr: .6, b_use_vol_dry: true,
-  b_vol_dry: .8, b_use_vol_exp: false,
+  b_vol_dry: .8, b_use_vol_exp: false, rk_buffer: 15, rk_rebalance: 3,
 }
 const BENCH_COLORS = { Strategy: '#107457', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
+const RANKED_COLORS = { 'Ranked book': '#107457', 'First come (current)': '#9b6bb3', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
 const SIGNAL_COLORS = { 'B · Pullback': '#107457', 'A · Reclaim': '#b28549' }
 const num = (value, digits = 2) => Number.isFinite(value) ? value.toLocaleString('en-IN', { maximumFractionDigits: digits }) : '—'
 const pct = value => Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : '—'
@@ -203,7 +204,8 @@ const holdingsHint = report => {
   return `Positions held at the end of ${monthLabel(report.last)}: ${stocks} ${stocks === 1 ? 'stock' : 'stocks'}` +
     (cash ? `, cash ${pct(cash.Weight)} of the portfolio` : '') + '. Run to the latest month to see what the strategy holds today.'
 }
-function Backtest({ report, download, exporting }) {
+function Backtest({ report, download, exporting, params, setParams, rerun, busy }) {
+  const [rule, setRule] = useState(RULE_TABS[0])
   const [section, setSection] = useState('Performance')
   const [chart, setChart] = useState('Growth')
   const metrics = Object.fromEntries((report?.metrics || []).map(row => [row.Metric,row.Strategy]))
@@ -212,7 +214,10 @@ function Backtest({ report, download, exporting }) {
   if (!report) return <Panel title="Backtest results" hint="Choose a first signal month and a final valuation month.">
     <div className="empty backtest-empty"><BarChart3 size={26}/> Run a backtest to compare the strategy against NSE benchmarks.</div>
   </Panel>
+  const ruleSwitch = <div className="rule-switch"><span>Portfolio rule</span><Tabs options={RULE_TABS} value={rule} change={setRule}/></div>
+  if (rule === 'Ranked book') return <>{ruleSwitch}<RankedBook report={report} params={params} setParams={setParams} rerun={rerun} busy={busy}/></>
   return <>
+    {ruleSwitch}
     <div className="section-header"><div><h2>Performance overview</h2><p>{monthLabel(report.first)} – {monthLabel(report.last)}</p></div>
       <button type="button" className="secondary-button" disabled={exporting} onClick={download}><ArrowDownToLine size={16}/>{exporting ? 'Exporting…' : 'Export Excel'}</button>
     </div>
@@ -235,6 +240,73 @@ function Backtest({ report, download, exporting }) {
     </div>
     <details className="panel details"><summary>Trade statistics</summary><Table rows={report.tradeMetrics}/></details>
     <details className="panel details"><summary>Benchmark sources</summary><Table rows={Object.entries(report.sources).map(([Benchmark,Source])=>({Benchmark,Source}))}/></details>
+  </>
+}
+
+const RULE_TABS = ['First come (current)', 'Ranked book']
+const RANKED_TABS = {
+  Holdings: ['holdings', 'Present holdings'],
+  'Ranked list': ['ranking', 'Qualified stocks, ranked'],
+  Performance: ['metrics', 'Ranked book vs first come and benchmarks'],
+  Rebalances: ['rebalances', 'Month-end decisions'],
+  Trades: ['trades', 'Ranked-book trades'],
+  Monthly: ['monthly', 'Monthly portfolio'],
+}
+function RankedBook({ report, params, setParams, rerun, busy }) {
+  const rk = report.ranked
+  const [section, setSection] = useState('Holdings')
+  const [chart, setChart] = useState('Growth')
+  if (!rk) return <Panel title="Ranked book" hint="Not included in this result.">
+    <div className="empty">This result came from an older app version. Run the backtest again to calculate the Ranked book.</div></Panel>
+  if (rk.error) return <div className="notice error" role="alert">The Ranked book could not be calculated: {rk.error}</div>
+  const s = rk.settings
+  const col = name => Object.fromEntries((rk.metrics || []).map(row => [row.Metric, row[name]]))
+  const m = col('Ranked book'), fc = col('First come (current)')
+  const changed = +params.rk_buffer !== s.requestedBuffer || +params.rk_rebalance !== s.rebalance
+  const put = (key, value) => setParams(old => ({ ...old, [key]: +value }))
+  const rows = rk.holdings || []
+  const stocks = rows.filter(row => row.Symbol !== 'CASH').length
+  const cash = rows.find(row => row.Symbol === 'CASH')
+  const hints = {
+    Holdings: `Positions at the end of ${monthLabel(report.last)}: ${stocks} ${stocks === 1 ? 'stock' : 'stocks'}` +
+      (cash ? `, cash ${pct(Math.max(cash.Weight, 0))}` : '') + `. ${rk.common} of them are also held by the first-come portfolio. ` +
+      (rk.rebalanceNow ? 'This month-end was a rebalance month; the Ranked list shows the trades for the next open.'
+        : `Holdings ranked below ${s.buffer} are sold at the ${monthLabel(rk.nextRebalance)} rebalance, unless their trend breaks first.`),
+    'Ranked list': `Every qualified stock at the end of ${monthLabel(report.last)}, best first. Action is what the rule does at the next open: Sell (trend exit, or rank at a rebalance), Buy (a free slot), Hold, or Watch.`,
+    Rebalances: 'What the rule sold and bought at each month-end. Rebalance months are the same for every start date.',
+  }
+  const [tableKey, title] = RANKED_TABS[section]
+  return <>
+    <div className="section-header"><div><h2>Ranked book</h2>
+      <p>{monthLabel(report.first)} – {monthLabel(report.last)} · {s.rebalanceName} · hold while ranked in the top {s.buffer}</p></div></div>
+    <div className="notice"><CircleHelp size={16}/><span>Same signals, exits, costs and position size as the first-come backtest. The difference:
+      every stock whose buy signal is still alive (no month-end close below the EMA{params.exit_ext ? ` or above ${params.exit_ext}× EMA` : ''} since)
+      is ranked by close ÷ 12-month low. At each rebalance, holdings ranked below the top {s.buffer} are sold and the best-ranked stocks fill
+      the free slots; slots freed by an exit are refilled every month. This makes results almost independent of the start month
+      (Research → “Making the strategy start-date-proof”).</span></div>
+    <div className="ranked-controls">
+      <Field label="Rebalance"><Select value={String(params.rk_rebalance ?? 3)} change={value => put('rk_rebalance', value)}>
+        <option value="1">Monthly (every month-end)</option><option value="3">Quarterly (Jan, Apr, Jul, Oct)</option><option value="6">Half-yearly (Jan, Jul)</option></Select></Field>
+      <Field label="Hold while ranked in the top"><Select value={String(params.rk_buffer ?? 15)} change={value => put('rk_buffer', value)}>
+        {[10, 12, 15, 20, 25, 30].map(n => <option key={n} value={n}>{n}</option>)}</Select></Field>
+      <button type="button" className="primary" disabled={!!busy || !changed} onClick={rerun}><Play size={15} fill="currentColor"/>{busy === 'backtest' ? 'Running…' : 'Recalculate'}</button>
+      <small>{changed ? 'Settings changed: recalculate to update this tab (the first-come results are recalculated too, unchanged).' : 'Default: quarterly, top 15 (the setting tested in Research).'}</small>
+    </div>
+    {s.buffer !== s.requestedBuffer && <div className="notice"><CircleHelp size={16}/>The hold buffer cannot be smaller than the number of slots, so top {s.buffer} was used.</div>}
+    <div className="metrics">
+      <Card icon={ChartNoAxesCombined} label="Total return" value={pct(m['Total return'])} note={'First come: ' + pct(fc['Total return'])}/>
+      <Card icon={ArrowUpRight} label="CAGR" value={pct(m.CAGR)} note={'First come: ' + pct(fc.CAGR)}/>
+      <Card icon={Activity} label="Max drawdown" value={pct(m['Max drawdown'])} note={'First come: ' + pct(fc['Max drawdown'])} tone="amber"/>
+      <Card icon={CalendarDays} label="Next rebalance" value={monthLabel(rk.nextRebalance)} note={rk.rebalanceNow ? monthLabel(report.last) + ' was a rebalance month' : 'At that month-end close'} tone="slate"/>
+    </div>
+    <Panel title={{ Growth: 'Growth of ₹100', Drawdown: 'Drawdown' }[chart]} hint="Ranked book against the first-come strategy and benchmarks" action={<Tabs options={['Growth', 'Drawdown']} value={chart} change={setChart}/>}>
+      <Plot rows={rk[chart.toLowerCase()]} palette={RANKED_COLORS} tick={chart === 'Growth' ? rupee : pct}/>
+    </Panel>
+    <div className="analysis"><div className="analysis-nav" aria-label="Ranked book report">{Object.keys(RANKED_TABS).map(label =>
+      <button type="button" key={label} className={section === label ? 'active' : ''} aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}</div>
+      <Panel title={title} hint={hints[section]}><Table rows={rk[tableKey]}/></Panel>
+    </div>
+    <details className="panel details"><summary>Trade statistics (Ranked book)</summary><Table rows={rk.tradeMetrics}/></details>
   </>
 }
 
@@ -378,7 +450,8 @@ function App() {
           : onScreener
           ? <Screener report={report} holdings={holdings} setHoldings={setHoldings} busy={busy} scan={() => submit()} requestChart={requestChart}
               download={() => download('screener')} exporting={busy === 'export'}/>
-          : <Backtest report={report} download={() => download('backtest')} exporting={busy === 'export'}/>}
+          : <Backtest report={report} download={() => download('backtest')} exporting={busy === 'export'}
+              params={params} setParams={setParams} rerun={() => submit()} busy={busy}/>}
         <footer><span>EMA Reclaim Lab</span><span>Signals and portfolio research</span></footer>
       </div>
     </main>

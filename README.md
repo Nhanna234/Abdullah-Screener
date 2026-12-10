@@ -87,6 +87,16 @@ different candles in the price pane. **Horizontal level** takes one click.
 annotations, and Escape cancels a tool. Drawings are temporary for the current
 ticker and timeframe.
 
+## Ranked book (Backtest page)
+
+The Backtest page has a **Portfolio rule** switch. **First come (current)** is the original backtest, unchanged.
+**Ranked book** runs the same signals through a ranked, rebalanced portfolio (`engine.run_ranked`): every stock whose
+buy signal is still alive (no month-end close below the EMA or above the extension limit since) is ranked by close ÷
+12-month low; at each rebalance (default quarterly: end of Jan, Apr, Jul, Oct) holdings ranked below the top 15 are
+sold, and free slots are refilled from the top of the ranking every month. It makes holdings and results nearly
+independent of the first signal month (see the Research page). Rebalance frequency and the hold buffer are set on the
+tab (`rk_rebalance`, `rk_buffer`).
+
 ## Research tab
 
 The dashboard's **Research** page records what testing has shown about the strategy, as questions and answers with

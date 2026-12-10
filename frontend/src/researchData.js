@@ -15,7 +15,7 @@ export const STUDIES = [
     id: 'ranked-book',
     date: '10 Dec 2026',
     title: 'Making the strategy start-date-proof: a ranked, rebalanced book',
-    summary: 'Goal: any two people running the strategy for more than 6 months should hold at least 9 of the same 10 stocks, and the start month should stop deciding the result. 163 portfolio rules × 56 start months (Jan-2022 to Aug-2026, valued at Nov-2026), same signals and costs as the app, demergers adjusted. Research only: the app still uses the current rule.',
+    summary: 'Goal: any two people running the strategy for more than 6 months should hold at least 9 of the same 10 stocks, and the start month should stop deciding the result. 163 portfolio rules × 56 start months (Jan-2022 to Aug-2026, valued at Nov-2026), same signals and costs as the app, demergers adjusted. The recommended rule is now in the Backtest page as the “Ranked book” portfolio rule; the app’s engine reproduces the research results exactly.',
     items: [
       {
         q: 'Why does the current rule make results depend on the start month?',
@@ -97,7 +97,7 @@ export const STUDIES = [
       },
       {
         q: 'What is the proposed rule for the app?',
-        a: 'Keep today’s signals and exits, but replace “first come, first served” with a ranked book rebalanced at the end of Jan, Apr, Jul and Oct. Not yet implemented — offered as a selectable portfolio rule so both can be compared.',
+        a: 'Keep today’s signals and exits, but replace “first come, first served” with a ranked book rebalanced at the end of Jan, Apr, Jul and Oct. Now available in the Backtest page: switch Portfolio rule to “Ranked book” to compare it with the first-come results.',
         points: [
           '1. Qualified list: stocks with a buy signal (chosen setup) whose trend has stayed intact since — no month-end close below the 12M EMA, never above 1.7× EMA.',
           '2. Rank by Close ÷ 12-month low.',

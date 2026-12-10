@@ -46,12 +46,15 @@ DEFAULTS = dict(
     setups="B",
     b_kmax=4, b_low_lo=-0.10, b_low_hi=0.05, b_min_ret=0.05, b_min_cr=0.60,
     b_use_vol_dry=True, b_vol_dry=0.80, b_use_vol_exp=False,
+    rk_buffer=15, rk_rebalance=3,          # Ranked book (Backtest tab): hold buffer, rebalance every N months
 )
 FIELDS = ("Open", "High", "Low", "Close", "Volume")
 B_KMAX_LIMIT = 6                     # pullback lengths computed up to this; UI allows 1..6
 TIER = {1: "B · Pullback", 2: "A · Reclaim"}
 TIER_ORDER = {"B · Pullback": 0, "A · Reclaim": 1, "B · Not rising": 2}
 A_EMA_RISE_CHOICES = (0.20, 0.25, 0.30)          # Setup A: allowed EMA-rise thresholds (Settings)
+RK_REBALANCE_CHOICES = (1, 3, 6)                  # Ranked book: monthly, quarterly, half-yearly
+RK_BUFFER_CHOICES = (10, 12, 15, 20, 25, 30)      # Ranked book: sell holdings ranked below this
 
 
 # ════════════════════════════════════════════════════════════ monthly data
@@ -482,6 +485,174 @@ def holdings_table(ind, trades: pd.DataFrame, vals: pd.DataFrame, end_idx: int, 
     cash = vals["Cash"].iloc[-1]
     rows.append({"Symbol": "CASH", "Company": "Uninvested cash", "Market value": cash, "Weight": cash / total})
     return pd.DataFrame(rows)
+
+
+# ═══════════════════════════════════════════════ ranked book (Backtest tab)
+# An alternative portfolio rule, shown in its own tab next to the first-come backtest above.
+# QUALIFIED : a stock qualifies from a buy-signal month and stays qualified while every later
+#             month-end close is >= EMA and Close/EMA <= exit_ext (the trend is still "held").
+#             Signals from before the backtest start count, so every start date sees the same list.
+# RANK      : qualified stocks by Close / 12-month low, highest first.
+# REBALANCE : at the end of calendar months where (month - 1) % rk_rebalance == 0
+#             (quarterly = Jan, Apr, Jul, Oct): holdings ranked below rk_buffer are sold.
+# EVERY MONTH: the usual exits (Close < EMA, Close/EMA > exit_ext); then free slots are filled
+#             from the top of the ranking. Position size as in simulate(); never resized.
+def rebalance_month(month, every: int) -> bool:
+    return (month.month - 1) % every == 0
+
+
+def qualified_since(sig: pd.DataFrame, ind: dict, P: dict):
+    """since[i, j] = row of the signal month that keeps stock j qualified at month i, else -1.
+    Also returns the 'trend intact' frame used for both qualification and exits."""
+    C, Ev = ind["C"].values, ind["E"].values
+    with np.errstate(invalid="ignore", divide="ignore"):
+        cond = C >= Ev
+        if P["exit_ext"]:
+            cond &= C / Ev <= P["exit_ext"]
+    s = sig.values
+    since = np.full(s.shape, -1)
+    prev = np.full(s.shape[1], -1)
+    for i in range(s.shape[0]):
+        prev = np.where(s[i], i, np.where((prev >= 0) & cond[i], prev, -1))
+        since[i] = prev
+    return since, cond
+
+
+def simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names=None, inds=None) -> dict:
+    names, inds = names or {}, inds or {}
+    N, cost, ext = P["slots"], P["cost"], P["exit_ext"]
+    buffer, every = max(int(P["rk_buffer"]), N), int(P["rk_rebalance"])
+    since, _ = qualified_since(sig, ind, P)
+    C, Ev, X = ind["C"].values, ind["E"].values, ind["exec_px"].values
+    Cff, score, tier_v = ind["C"].ffill().values, ind["score"].values, tier.values
+    syms = list(ind["C"].columns)
+    has = ~np.isnan(C)
+    last_valid = np.where(has.any(axis=0), len(C) - 1 - np.argmax(has[::-1], axis=0), -1)
+    cash = float(P["capital"])
+    m_cash = (1 + P["cash_yield"]) ** (1 / 12)
+    hold, values, trades, log = {}, [], [], []
+
+    def ranking(i, need_px=True):
+        ok = (since[i] >= 0) & ~np.isnan(score[i])
+        if need_px:
+            ok &= ~np.isnan(X[i])
+        q = np.where(ok)[0]
+        return q[np.argsort(-score[i, q], kind="stable")]
+
+    def decide(i, need_px=True):
+        """Month-end decisions: sells [(col, reason)], buys [(col, rank)], rebalance?, ranking."""
+        rebal = rebalance_month(months[i], every)
+        sells = []
+        for j in hold:
+            if last_valid[j] < i:
+                sells.append((j, "Data ended"))
+            elif not np.isnan(C[i, j]):
+                if C[i, j] < Ev[i, j]:
+                    sells.append((j, "Close < EMA"))
+                elif ext and C[i, j] / Ev[i, j] > ext:
+                    sells.append((j, f"Close/EMA > {ext:g}"))
+        order = ranking(i, need_px)
+        rank_of = {j: r for r, j in enumerate(order)}
+        if rebal:
+            gone = {j for j, _ in sells}
+            for j in hold:
+                if j in gone:
+                    continue
+                r = rank_of.get(j)
+                if r is None:
+                    sells.append((j, "Not ranked at rebalance"))
+                elif r >= buffer:
+                    sells.append((j, f"Rank {r + 1} below top {buffer} at rebalance"))
+        sold = {j for j, _ in sells}
+        free = N - (len(hold) - len(sold))
+        buys = [(j, rank_of[j] + 1) for j in order if j not in hold][:max(free, 0)]
+        return sells, buys, rebal, order
+
+    for i in range(start_idx, end_idx + 1):
+        t = months[i]
+        if i > start_idx:
+            cash *= m_cash
+        inv = sum(h["qty"] * Cff[i, j] for j, h in hold.items())
+        values.append({"Month": t, "Value": cash + inv, "Cash": cash, "Holdings": len(hold)})
+        if i == end_idx:
+            break
+        sells, buys, rebal, order = decide(i)
+        for j, reason in sells:
+            h = hold.pop(j)
+            px = Cff[i, j] if reason == "Data ended" else (X[i, j] if not np.isnan(X[i, j]) else C[i, j])
+            proceeds = h["qty"] * px * (1 - cost)
+            cash += proceeds
+            trades.append({**h["info"], "Exit month": str(t), "Exit price": px, "Exit reason": reason,
+                           "Months held": i - h["entry_idx"], "Invested": h["invested"],
+                           "Return": proceeds / h["invested"] - 1, "P&L": proceeds - h["invested"],
+                           "Status": "Closed"})
+        bought = []
+        if buys:
+            equity = cash + sum(h["qty"] * Cff[i, j] for j, h in hold.items())
+            target = equity / N
+            alloc = min(target, cash / len(buys))
+            if alloc >= P["min_alloc_frac"] * target:
+                for j, r in buys:
+                    s0 = since[i, j]
+                    info = {"Symbol": syms[j], "Company": names.get(syms[j], ""), "Industry": inds.get(syms[j], ""),
+                            "Tier": TIER[int(tier_v[s0, j])], "Signal month": str(months[s0]),
+                            "Entry month": str(t), "Rank at entry": r, "Entry price": X[i, j],
+                            "Above 12M low at entry": score[i, j] - 1}
+                    hold[j] = {"qty": alloc * (1 - cost) / X[i, j], "invested": alloc, "entry_idx": i, "info": info}
+                    cash -= alloc
+                    bought.append(syms[j])
+        log.append({"Month": str(t), "Rebalance": "Yes" if rebal else "", "Qualified stocks": len(order),
+                    "Sold": ", ".join(f"{syms[j]} ({why})" for j, why in sells),
+                    "Bought": ", ".join(bought), "Holdings": len(hold)})
+
+    # the final valuation month: decisions taken at its close are shown as pending actions
+    sells, buys, rebal, order = decide(end_idx, need_px=False)
+    pending = dict(sells)
+    for j, h in hold.items():
+        px = Cff[end_idx, j]
+        why = pending.get(j)
+        trades.append({**h["info"], "Exit month": "open", "Exit price": px,
+                       "Exit reason": why + " (signal on last month - exit pending)" if why else "still held",
+                       "Months held": end_idx - h["entry_idx"], "Invested": h["invested"],
+                       "Return": h["qty"] * px / h["invested"] - 1, "P&L": h["qty"] * px - h["invested"],
+                       "Status": "Open", "Close/EMA now": px / Ev[end_idx, j]})
+    rank_of = {j: r for r, j in enumerate(order)}
+    buy_set = {j for j, _ in buys}
+    rows = []
+    for j in list(order) + [j for j in hold if j not in rank_of]:
+        s0 = since[end_idx, j]
+        if j in pending:
+            action = f"Sell at next open ({pending[j]})"
+        elif j in hold:
+            action = "Hold"
+        elif j in buy_set:
+            action = "Buy at next open"
+        else:
+            action = "Watch"
+        rows.append({"Rank": rank_of[j] + 1 if j in rank_of else np.nan, "Symbol": syms[j],
+                     "Company": names.get(syms[j], ""), "Industry": inds.get(syms[j], ""),
+                     "Setup": TIER[int(tier_v[s0, j])] if s0 >= 0 else "", "Latest signal": str(months[s0]) if s0 >= 0 else "",
+                     "Close": C[end_idx, j], "12M EMA": Ev[end_idx, j], "Above 12M low": score[end_idx, j] - 1,
+                     "Close/EMA": C[end_idx, j] / Ev[end_idx, j], "Held": "Yes" if j in hold else "",
+                     "Action": action})
+    nxt = next(p for p in pd.period_range(months[end_idx] + 1, periods=every, freq="M") if rebalance_month(p, every))
+    vals = pd.DataFrame(values).set_index("Month")
+    return {"vals": vals, "trades": pd.DataFrame(trades), "log": pd.DataFrame(log), "ranking": pd.DataFrame(rows),
+            "buffer": buffer, "rebalance_now": rebal, "next_rebalance": str(nxt)}
+
+
+def run_ranked(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dict:
+    sig, tier, _ = compute_signals(ind, P)
+    res = simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names, inds)
+    hold = holdings_table(ind, res["trades"], res["vals"], end_idx, P)
+    if len(hold):
+        ranks = res["ranking"].set_index("Symbol")["Rank"] if len(res["ranking"]) else pd.Series(dtype=float)
+        hold.insert(1, "Rank now", hold["Symbol"].map(ranks))
+        tr = res["trades"]
+        opened = tr[tr["Status"] == "Open"].set_index("Symbol")["Entry month"]
+        hold.insert(hold.columns.get_loc("Signal month") + 1, "Entry month", hold["Symbol"].map(opened))
+    res["holdings"] = hold
+    return res
 
 
 def run_backtest(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dict:

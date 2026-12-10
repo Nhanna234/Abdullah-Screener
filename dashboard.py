@@ -187,7 +187,7 @@ def backtest(body, params, ind, months, latest, names, industries):
     annual = vals.Value.groupby(vals.index.year).last().pct_change()
     annual.iloc[0] = vals.Value.groupby(vals.index.year).last().iloc[0] / vals.Value.iloc[0] - 1
     returns = annual.rename("Return").rename_axis("Year").reset_index()
-    return {
+    out = {
         "first": str(start), "last": str(end), "growth": dated_rows(curves),
         "drawdown": dated_rows(curves / curves.cummax() - 1),
         "rolling": dated_rows(curves.pct_change(12, fill_method=None).dropna(how="all")),
@@ -198,12 +198,52 @@ def backtest(body, params, ind, months, latest, names, industries):
         "tradeMetrics": records(pd.Series(E.trade_stats(res["trades"]), name="Value").rename_axis("Metric").reset_index()),
         "sources": sources, "settings": params,
     }
+    try:                                    # the Ranked book tab must never break the main backtest
+        out["ranked"] = ranked_report(params, ind, months, start, end, names, industries, curves, res["holdings"])
+    except Exception as error:
+        out["ranked"] = {"error": str(error)}
+    return out
+
+
+REBALANCE_NAMES = {1: "Monthly (every month-end)", 3: "Quarterly (Jan, Apr, Jul, Oct)", 6: "Half-yearly (Jan, Jul)"}
+
+
+def ranked_report(params, ind, months, start, end, names, industries, curves, first_come_holdings):
+    """Ranked-book portfolio rule on the same signals, compared with the first-come backtest."""
+    res = E.run_ranked(ind, params, months, months.index(start), months.index(end), names, industries)
+    vals = res["vals"]
+    lines = pd.DataFrame({"Ranked book": vals["Value"] / vals["Value"].iloc[0] * 100,
+                          "First come (current)": curves["Strategy"]})
+    for name in curves:
+        if name != "Strategy":
+            lines[name] = curves[name]
+    stats = pd.DataFrame({name: E.perf_stats(lines[name], params["cash_yield"]) for name in lines})
+    relative = pd.DataFrame({name: E.relative_stats(lines["Ranked book"], lines[name])
+                             for name in lines if name != "Ranked book"})
+    metrics = pd.concat([stats, relative]).rename_axis("Metric").reset_index()
+    monthly = vals.assign(Return=vals.Value.pct_change(), Exposure=1 - vals.Cash / vals.Value)
+    mine = set(res["holdings"]["Symbol"]) - {"CASH"}
+    theirs = set(first_come_holdings["Symbol"]) - {"CASH"} if len(first_come_holdings) else set()
+    return {
+        "settings": {"buffer": res["buffer"], "requestedBuffer": params["rk_buffer"],
+                     "rebalance": params["rk_rebalance"], "rebalanceName": REBALANCE_NAMES[params["rk_rebalance"]]},
+        "rebalanceNow": bool(res["rebalance_now"]), "nextRebalance": res["next_rebalance"],
+        "common": len(mine & theirs), "held": len(mine),
+        "growth": dated_rows(lines), "drawdown": dated_rows(lines / lines.cummax() - 1),
+        "metrics": records(metrics), "monthly": dated_rows(monthly),
+        "holdings": records(res["holdings"]), "ranking": records(res["ranking"]),
+        "trades": records(res["trades"]), "rebalances": records(res["log"]),
+        "tradeMetrics": records(pd.Series(E.trade_stats(res["trades"]), name="Value").rename_axis("Metric").reset_index()),
+    }
 
 
 def run(body):
     params = {**E.DEFAULTS, **{key: value for key, value in body.get("params", {}).items() if key in E.DEFAULTS}}
     if params["a_ema_rise"] not in E.A_EMA_RISE_CHOICES:
         raise ValueError("Setup A EMA rise must be 20%, 25% or 30%.")
+    if int(params["rk_rebalance"]) not in E.RK_REBALANCE_CHOICES or int(params["rk_buffer"]) not in E.RK_BUFFER_CHOICES:
+        params.update(rk_rebalance=E.DEFAULTS["rk_rebalance"], rk_buffer=E.DEFAULTS["rk_buffer"])
+    params.update(rk_rebalance=int(params["rk_rebalance"]), rk_buffer=int(params["rk_buffer"]))
     ind, months, latest, names, industries, meta = market_data(body, params)
     if body.get("mode") == "backtest":
         meta["notices"].append("This backtest uses one constituent list across the entire period, which can introduce survivorship bias.")
@@ -238,4 +278,10 @@ def export_report(body):
             pd.DataFrame(data.get(key) or []).to_excel(writer, sheet_name=name, index=False)
         pd.DataFrame(data["settings"].items(), columns=["Setting", "Value"]).to_excel(
             writer, sheet_name="Settings", index=False)
+        ranked = data.get("ranked") or {}
+        if ranked and not ranked.get("error"):
+            for name, key in {"Ranked performance": "metrics", "Ranked holdings": "holdings",
+                              "Ranked list": "ranking", "Ranked trades": "trades",
+                              "Ranked rebalances": "rebalances", "Ranked monthly": "monthly"}.items():
+                pd.DataFrame(ranked.get(key) or []).to_excel(writer, sheet_name=name, index=False)
     return {"xlsx": base64.b64encode(output.getvalue()).decode("ascii")}

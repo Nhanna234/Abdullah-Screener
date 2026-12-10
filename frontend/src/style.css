@@ -210,3 +210,11 @@ footer{color:#64776d;display:flex;justify-content:space-between;gap:12px;font-si
 .research-table td{white-space:normal;min-width:70px;vertical-align:top}
 .research-note{margin:0;font-size:11.5px;color:var(--muted);line-height:1.5}
 .research-chart{width:100%;max-width:1100px;border:1px solid #e5ece7;border-radius:8px;background:#fff}
+
+/* Backtest: portfolio-rule switch and Ranked book controls */
+.rule-switch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rule-switch>span{font-size:12px;font-weight:700;color:#456056}
+.ranked-controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:13px 15px}
+.ranked-controls .field{min-width:220px}
+.ranked-controls .primary{height:38px;display:inline-flex;align-items:center;gap:7px;padding:0 14px}
+.ranked-controls small{font-size:12px;color:var(--muted);flex:1 1 220px;padding-bottom:9px}

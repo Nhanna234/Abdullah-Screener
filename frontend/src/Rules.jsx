@@ -17,13 +17,15 @@ const times = v => v == null ? 'off' : `${v}×`
 const crore = v => `₹${v} crore`
 const rupees = v => '₹' + Number(v).toLocaleString('en-IN')
 const setupName = v => ({ B: 'B only', A: 'A only', 'A+B': 'A + B' }[v] || v)
+const rebalName = v => ({ 1: 'monthly (every month-end)', 3: 'quarterly (end of Jan, Apr, Jul, Oct)', 6: 'half-yearly (end of Jan, Jul)' }[v] || v)
 const execName = v => v === 'close' ? 'at the signal month’s close' : 'at the next trading day’s open'
 
 const SECTIONS = [
   ['rules-overview', 'Overview'], ['rules-data', 'Universe & data'], ['rules-monthly', 'Monthly candles'],
   ['rules-eligible', 'Eligibility'], ['rules-a', 'Setup A'], ['rules-b', 'Setup B'],
   ['rules-common', 'Common filters'], ['rules-rank', 'Ranking'], ['rules-screener', 'Screener'],
-  ['rules-backtest', 'Backtest'], ['rules-stats', 'Benchmarks & statistics'], ['rules-limits', 'Limitations'],
+  ['rules-backtest', 'Backtest'], ['rules-ranked', 'Ranked book'], ['rules-stats', 'Benchmarks & statistics'],
+  ['rules-limits', 'Limitations'],
 ]
 
 function Section({ id, title, children }) {
@@ -225,7 +227,41 @@ export default function Rules({ params, defaults, indices, bench }) {
       </ul>
     </Section>
 
-    <Section id="rules-stats" title="11. Benchmarks and statistics">
+    <Section id="rules-ranked" title="11. Ranked book (Backtest → Portfolio rule)">
+      <p>The Backtest page has a <strong>Portfolio rule</strong> switch. <strong>First come (current)</strong> is the backtest
+        described in section 10, unchanged. <strong>Ranked book</strong> runs the same signals through a different portfolio
+        rule, so that the holdings and results hardly depend on the first signal month.</p>
+      <ul>
+        <li><strong>Qualified list</strong> (each month-end): every stock that gave a buy signal (setups in use: <V k="setups" f={setupName}/>)
+          and whose trend has stayed intact since: no month-end close below the EMA and never above {ext}. A new signal restarts
+          the count. Signals from before the first signal month also count, so every start date sees the same list.</li>
+        <li><strong>Rank:</strong> qualified stocks by close ÷ 12-month low, highest first (the same score that ranks
+          signals in section 8). A stock without a next open price is not ranked for buying that month.</li>
+        <li><strong>Rebalance</strong> <V k="rk_rebalance" f={rebalName}/>: at that month-end close, holdings ranked below the top{' '}
+          <V k="rk_buffer"/> are sold (“eliminate non-performers”). The rebalance months are fixed calendar months, the same for
+          every start date. The buffer cannot be smaller than the number of slots; if it is, the number of slots is used.</li>
+        <li><strong>Every month-end:</strong> the usual exits first (close below the EMA, or close ÷ EMA above {ext}; a stock
+          whose data stops is sold at its last close). Then free slots are filled with the best-ranked qualified stocks not held
+          (“load performers”). Stocks still in the top <V k="rk_buffer"/> are kept even if they are not in the top <V k="slots"/>,
+          to avoid needless trading.</li>
+        <li><strong>Position size, execution, costs and cash yield</strong> are exactly as in section 10: a new position targets
+          equity ÷ <V k="slots"/> slots, nothing is bought if that is below <V k="min_alloc_frac" f={pct}/> of a slot, positions are
+          never resized, trades happen <V k="execution" f={execName}/>, <V k="cost" f={pct}/> per side.</li>
+        <li><strong>Final month:</strong> decisions taken at the final valuation month’s close are shown, not traded. Holdings
+          marks a position “Exit at next open” with the reason; the <strong>Ranked list</strong> tab shows every qualified
+          stock with its action at the next open: Sell, Buy (a free slot), Hold or Watch. Run to the latest completed month to
+          use it as the live trade list.</li>
+        <li><strong>Tabs:</strong> Holdings (with rank now and entry month), Ranked list, Performance (Ranked book against
+          first come, benchmarks and the equal-weight universe), Rebalances (sold and bought each month-end, with reasons),
+          Trades and Monthly. The Rebalance and Hold settings are on the tab; press Recalculate after changing them. Export
+          Excel adds the Ranked sheets.</li>
+        <li><strong>What it does not fix:</strong> the same survivorship bias as every backtest here (section 12). Research
+          showed most of its higher return in broad indices comes from ranking inside today’s index list; in Nifty 100 the gain
+          was small and the drawdown deeper. Its proven benefit is consistency across start dates.</li>
+      </ul>
+    </Section>
+
+    <Section id="rules-stats" title="12. Benchmarks and statistics">
       <ul>
         <li><strong>Nifty 50 and Nifty 500:</strong> {bench === 'PRICE' ? 'price index' : 'Total Return Index'} from
           niftyindices.com (Settings → Benchmarks). If the Total Return Index cannot be fetched, the niftyindices price
@@ -246,7 +282,7 @@ export default function Rules({ params, defaults, indices, bench }) {
       </ul>
     </Section>
 
-    <Section id="rules-limits" title="12. Known limitations">
+    <Section id="rules-limits" title="13. Known limitations">
       <ul>
         <li><strong>Survivorship bias:</strong> today’s constituent list is used for every past month. Stocks that failed
           and left the index are missing, which flatters the backtest. Treat results as an upper bound.</li>
@@ -259,7 +295,8 @@ export default function Rules({ params, defaults, indices, bench }) {
           (e.g. Strides Pharma, 6 Dec 2024: ₹1,485 → about ₹650). This can trigger a false close below the EMA and distorts
           the 12M EMA, high and low for about a year. 15 such events since 2020 are listed on the Research page.</li>
         <li><strong>Start-date sensitivity:</strong> because slots are filled first-come-first-served and winners are held
-          for years, results depend strongly on the first signal month. See the Research page.</li>
+          for years, first-come results depend strongly on the first signal month. The Ranked book (section 11) removes
+          most of this. See the Research page.</li>
       </ul>
       <p className="rules-foot"><BookOpenText size={14}/> Rules output, not investment advice.</p>
     </Section>
