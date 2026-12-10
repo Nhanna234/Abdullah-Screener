@@ -7,7 +7,7 @@
 import React from 'react'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 
-const LOGIC_REVIEWED = '29 Nov 2026'
+const LOGIC_REVIEWED = '10 Dec 2026'
 
 const pct = v => v == null ? 'off' : `${+(v * 100).toFixed(2)}%`
 const signedPct = v => v == null ? 'off' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${+(Math.abs(v) * 100).toFixed(2)}%`
@@ -213,6 +213,12 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li><strong>All signals:</strong> every signal treated as its own equal-sized trade with no slot limit, using the
           same entry and exit rules. Return = exit price ÷ entry price × (1 − cost)² − 1. It shows the raw edge of the
           signal, independent of which signals fitted into the slots.</li>
+        <li><strong>Holdings:</strong> the positions still held at the end of the final valuation month, largest first, plus
+          uninvested cash. For each: setup, signal month, entry price, last close, return, invested amount, market value and
+          its weight in the portfolio, months held, the current 12M EMA (a month-end close below it sells), and the
+          profit-take level (EMA × {ext}). A position whose exit fired at the final month-end shows
+          “Exit at next open”. Set the final valuation month to the latest completed month to see what the strategy holds
+          now.</li>
         <li><strong>Report tabs:</strong> Monthly (portfolio value, cash, holdings, return, share invested), Annual
           (strategy’s calendar-year returns; the first year runs from the start month), Trades, All signals, Allocation
           (holdings count and new entries each month) and Funnel (stocks passing each rule each month).</li>

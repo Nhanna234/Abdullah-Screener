@@ -461,10 +461,34 @@ def trade_stats(tr: pd.DataFrame) -> dict:
             if len(pl) and pl.sum() > 0 else np.nan}
 
 
+def holdings_table(ind, trades: pd.DataFrame, vals: pd.DataFrame, end_idx: int, P: dict) -> pd.DataFrame:
+    """Positions still held at the final valuation month, with their exit levels, plus a cash row."""
+    total = vals["Value"].iloc[-1]
+    rows = []
+    held = trades[trades["Status"] == "Open"] if len(trades) else trades
+    for _, t in held.iterrows():
+        ema = ind["E"].iat[end_idx, ind["E"].columns.get_loc(t["Symbol"])]
+        value = t["Invested"] * (1 + t["Return"])
+        rows.append({"Symbol": t["Symbol"], "Company": t["Company"], "Industry": t["Industry"],
+                     "Setup": t["Tier"], "Signal month": t["Signal month"], "Entry price": t["Entry price"],
+                     "Last close": t["Exit price"], "Return": t["Return"], "Invested": t["Invested"],
+                     "Market value": value, "Weight": value / total, "Months held": t["Months held"],
+                     "12M EMA": ema, "Close/EMA": t["Exit price"] / ema if ema else np.nan,
+                     "Sell if month closes below": ema,
+                     "Profit-take above": ema * P["exit_ext"] if P["exit_ext"] else np.nan,
+                     "Status": "Exit at next open (" + t["Exit reason"].split(" (")[0] + ")"
+                               if "pending" in t["Exit reason"] else "Held"})
+    rows.sort(key=lambda r: -r["Market value"])
+    cash = vals["Cash"].iloc[-1]
+    rows.append({"Symbol": "CASH", "Company": "Uninvested cash", "Market value": cash, "Weight": cash / total})
+    return pd.DataFrame(rows)
+
+
 def run_backtest(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dict:
     sig, tier, funnel = compute_signals(ind, P)
     vals, trades, snap, last = simulate(ind, sig, tier, months, start_idx, end_idx, P, names, inds)
     allsig = all_signal_trades(ind, sig, tier, months, start_idx, end_idx, P, names)
     return {"vals": vals, "trades": trades, "snap": snap, "allsig": allsig,
+            "holdings": holdings_table(ind, trades, vals, end_idx, P),
             "funnel": funnel.iloc[start_idx:end_idx + 1],
             "ew": ew_universe(ind, months, start_idx, end_idx)}

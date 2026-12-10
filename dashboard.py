@@ -193,6 +193,7 @@ def backtest(body, params, ind, months, latest, names, industries):
         "rolling": dated_rows(curves.pct_change(12, fill_method=None).dropna(how="all")),
         "monthly": dated_rows(monthly), "annual": records(returns), "metrics": records(metrics),
         "trades": records(res["trades"]), "allSignals": records(res["allsig"]),
+        "holdings": records(res["holdings"]),
         "allocation": records(res["snap"]), "funnel": dated_rows(res["funnel"]),
         "tradeMetrics": records(pd.Series(E.trade_stats(res["trades"]), name="Value").rename_axis("Metric").reset_index()),
         "sources": sources, "settings": params,
@@ -228,13 +229,13 @@ def export_report(body):
     data = body["report"]
     if body.get("kind") == "screener":
         return export_screener(data)
-    sheets = {"Performance": "metrics", "Growth of 100": "growth", "Monthly values": "monthly",
+    sheets = {"Performance": "metrics", "Holdings": "holdings", "Growth of 100": "growth", "Monthly values": "monthly",
               "Trades": "trades", "All signals": "allSignals", "Signal funnel": "funnel",
               "Annual returns": "annual", "Allocation": "allocation"}
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         for name, key in sheets.items():
-            pd.DataFrame(data[key]).to_excel(writer, sheet_name=name, index=False)
+            pd.DataFrame(data.get(key) or []).to_excel(writer, sheet_name=name, index=False)
         pd.DataFrame(data["settings"].items(), columns=["Setting", "Value"]).to_excel(
             writer, sheet_name="Settings", index=False)
     return {"xlsx": base64.b64encode(output.getvalue()).decode("ascii")}

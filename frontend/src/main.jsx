@@ -28,11 +28,11 @@ const pct = value => Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : '
 const rupee = value => Number.isFinite(value) ? '₹' + num(value, 0) : '—'
 const monthLabel = value => value ? new Date(value + '-01T00:00:00Z').toLocaleDateString('en-GB',
   { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'
-const percentPattern = /return|drawdown|volatility|cash %|exposure|expectancy|slope|above 12m low|low vs ema|win rate|avg win|avg loss|positive months|months beating|alpha|share of profit|cagr|best month|worst month|ema rise/i
+const percentPattern = /return|drawdown|volatility|cash %|exposure|expectancy|slope|above 12m low|low vs ema|win rate|avg win|avg loss|positive months|months beating|alpha|share of profit|cagr|best month|worst month|ema rise|^weight$/i
 function format(value, key) {
   if (value == null) return '—'
   if (typeof value !== 'number') return String(value)
-  if (['Cash','Value','Invested','P&L'].includes(key)) return rupee(value)
+  if (['Cash','Value','Invested','P&L','Market value'].includes(key)) return rupee(value)
   if (key === 'Year') return String(value)
   return percentPattern.test(key) ? pct(value) : num(value)
 }
@@ -187,12 +187,20 @@ function Screener({ report, holdings, setHoldings, busy, scan, requestChart, dow
 
 const REPORT_TABS = {
   Performance: ['metrics', 'Performance vs benchmarks'],
+  Holdings: ['holdings', 'Present holdings'],
   Monthly: ['monthly', 'Monthly portfolio'],
   Annual: ['annual', 'Calendar-year returns'],
   Trades: ['trades', 'Portfolio trades'],
   'All signals': ['allSignals', 'Signal trades without slot limits'],
   Allocation: ['allocation', 'Portfolio positions by month'],
   Funnel: ['funnel', 'Monthly signal funnel'],
+}
+const holdingsHint = report => {
+  const rows = report.holdings || []
+  const stocks = rows.filter(row => row.Symbol !== 'CASH').length
+  const cash = rows.find(row => row.Symbol === 'CASH')
+  return `Positions held at the end of ${monthLabel(report.last)}: ${stocks} ${stocks === 1 ? 'stock' : 'stocks'}` +
+    (cash ? `, cash ${pct(cash.Weight)} of the portfolio` : '') + '. Run to the latest month to see what the strategy holds today.'
 }
 function Backtest({ report, download, exporting }) {
   const [section, setSection] = useState('Performance')
@@ -218,7 +226,7 @@ function Backtest({ report, download, exporting }) {
     </Panel>
     <div className="analysis"><div className="analysis-nav" aria-label="Backtest report">{Object.keys(REPORT_TABS).map(label =>
       <button type="button" key={label} className={section === label ? 'active' : ''} aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}</div>
-      <Panel title={title}><Table rows={report[tableKey]}/></Panel>
+      <Panel title={title} hint={section === 'Holdings' ? holdingsHint(report) : undefined}><Table rows={report[tableKey]}/></Panel>
     </div>
     <details className="panel details"><summary>Trade statistics</summary><Table rows={report.tradeMetrics}/></details>
     <details className="panel details"><summary>Benchmark sources</summary><Table rows={Object.entries(report.sources).map(([Benchmark,Source])=>({Benchmark,Source}))}/></details>
