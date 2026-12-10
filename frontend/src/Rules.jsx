@@ -255,6 +255,11 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li>Volume rules use Yahoo’s daily share volume. If a split falls inside the comparison window and Yahoo has not
           adjusted that stock’s volume history, the volume ratio is distorted.</li>
         <li>Signals for a month in progress can change until the month-end close.</li>
+        <li><strong>Demergers are not adjusted:</strong> Yahoo shows a demerger as a one-day crash in the parent’s price
+          (e.g. Strides Pharma, 6 Dec 2024: ₹1,485 → about ₹650). This can trigger a false close below the EMA and distorts
+          the 12M EMA, high and low for about a year. 15 such events since 2020 are listed on the Research page.</li>
+        <li><strong>Start-date sensitivity:</strong> because slots are filled first-come-first-served and winners are held
+          for years, results depend strongly on the first signal month. See the Research page.</li>
       </ul>
       <p className="rules-foot"><BookOpenText size={14}/> Rules output, not investment advice.</p>
     </Section>

@@ -86,3 +86,10 @@ different candles in the price pane. **Horizontal level** takes one click.
 **Undo drawing** removes the latest annotation, **Clear drawings** removes all
 annotations, and Escape cancels a tool. Drawings are temporary for the current
 ticker and timeframe.
+
+## Research tab
+
+The dashboard's **Research** page records what testing has shown about the strategy, as questions and answers with
+the supporting tables and charts. Content lives in `frontend/src/researchData.js` (newest study first); charts go in
+`frontend/public/research/`. Add a new study object at the top of `STUDIES`, update `RESEARCH_UPDATED`, then rebuild
+the frontend (`npm --prefix frontend run build`). Full write-ups are kept in the Claude project under `research/`.
