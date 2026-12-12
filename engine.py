@@ -645,7 +645,7 @@ def run_ranked(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dic
     sig, tier, _ = compute_signals(ind, P)
     res = simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names, inds)
     hold = holdings_table(ind, res["trades"], res["vals"], end_idx, P)
-    if len(hold):
+    if len(hold) and "Signal month" in hold.columns:      # an all-cash book has only the CASH row
         ranks = res["ranking"].set_index("Symbol")["Rank"] if len(res["ranking"]) else pd.Series(dtype=float)
         hold.insert(1, "Rank now", hold["Symbol"].map(ranks))
         tr = res["trades"]
