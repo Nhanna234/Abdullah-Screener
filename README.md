@@ -87,6 +87,15 @@ different candles in the price pane. **Horizontal level** takes one click.
 annotations, and Escape cancels a tool. Drawings are temporary for the current
 ticker and timeframe.
 
+## US indices (S&P 500, Nasdaq 100)
+
+The index list also offers **S&P 500** and **Nasdaq 100**. Lists come from Wikipedia-derived CSVs on GitHub
+(`datasets/s-and-p-500-companies`, `Gary-Strauss/NASDAQ100_Constituents`), falling back to the snapshots in
+`constituents/` (7 Dec 2026). Prices are Yahoo tickers without `.NS` (BRK.B → BRK-B), cached separately from NSE
+symbols (`AAPL@US`), and count as final after 5 pm New York time. Benchmarks are the S&P 500 and Nasdaq-100 from
+Yahoo (`^SP500TR`/`^XNDX`, or `^GSPC`/`^NDX` for price). Amounts are shown in $; the turnover filter's "crore"
+means $10 million. Rules, settings and the Ranked book are the same as for NSE.
+
 ## Ranked book (Backtest page)
 
 The Backtest page has a **Portfolio rule** switch. **First come (current)** is the original backtest, unchanged.

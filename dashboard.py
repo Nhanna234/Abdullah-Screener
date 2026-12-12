@@ -30,8 +30,8 @@ def constituents(index):
 
 
 @st.cache_data(ttl=43200, show_spinner=False)
-def benchmarks(start, end, kind):
-    return D.fetch_benchmarks(start, end, kind)
+def benchmarks(start, end, kind, market="IN"):
+    return D.fetch_benchmarks(start, end, kind, market)
 
 
 def dashboard_config():
@@ -39,15 +39,17 @@ def dashboard_config():
     latest = day.to_period("M")
     if (day + pd.offsets.BDay(1)).month == day.month:
         latest -= 1
-    return {"indices": list(D.INDEX_FILES), "latest": str(latest), "params": E.DEFAULTS}
+    return {"indices": list(D.INDICES), "usIndices": list(D.US_INDEX_SOURCES), "latest": str(latest), "params": E.DEFAULTS}
 
 
 def market_data(body, params):
     index = body.get("index")
-    if index not in D.INDEX_FILES:
-        raise ValueError("Select an NSE index.")
+    if index not in D.INDICES:
+        raise ValueError("Select an index from the list.")
+    market = D.market_of(index)
     if body.get("constituents"):
-        frame = D.parse_constituents(pd.read_csv(io.StringIO(body["constituents"].lstrip("\ufeff"))))
+        upload = pd.read_csv(io.StringIO(body["constituents"].lstrip("\ufeff")))
+        frame = D.parse_us_constituents(upload) if market == "US" else D.parse_constituents(upload)
         source = "Uploaded constituents"
     else:
         frame, source = constituents(index)
@@ -55,12 +57,12 @@ def market_data(body, params):
     if not symbols:
         raise ValueError("The selected universe has no stocks.")
     store = price_store()
-    cutoff = D.last_cutoff()
-    store.update(symbols, datetime.now(D.IST) if body.get("refresh") else cutoff)
-    count = store.coverage(symbols)
+    cutoff = D.last_cutoff(market=market)
+    store.update(symbols, datetime.now(D.IST) if body.get("refresh") else cutoff, market=market)
+    count = store.coverage(symbols, market)
     if not count:
         raise ValueError("Yahoo Finance returned no prices. Try again later or use Refresh prices in Settings.")
-    daily, removed = E.clean_daily(store.panel(symbols))
+    daily, removed = E.clean_daily(store.panel(symbols, market))
     monthly = E.to_monthly(daily, pd.Timestamp(cutoff.date()))
     indicators = E.compute_indicators(monthly, params)
     months = list(indicators["C"].index)
@@ -75,6 +77,7 @@ def market_data(body, params):
     return indicators, months, latest, names, industries, {
         "index": index, "source": source, "covered": count, "constituents": len(symbols),
         "asOf": str(monthly["last_day"].date()), "notices": notices, "spikes": removed,
+        "market": market, "currency": D.currency_of(market),
     }
 
 
@@ -82,10 +85,10 @@ def dated_rows(frame):
     return records(frame.rename_axis("Month").set_axis(frame.index.astype(str)).reset_index(names="Month"))
 
 
-def build_price_chart(daily, symbol, month, ema_span):
+def build_price_chart(daily, symbol, month, ema_span, market="IN"):
     """Build adjusted OHLC candles through the latest price cutoff."""
     daily, _ = E.clean_daily(daily)
-    cutoff = pd.Timestamp(D.last_cutoff().date())
+    cutoff = pd.Timestamp(D.last_cutoff(market=market).date())
     daily = {field: frame.loc[:cutoff] for field, frame in daily.items()}
     fields = ("Open", "High", "Low", "Close", "Volume")
     frame = pd.DataFrame({name.lower(): daily[name][symbol] for name in fields})
@@ -121,18 +124,21 @@ def build_price_chart(daily, symbol, month, ema_span):
 
 
 def chart(body):
+    market = D.market_of(body.get("index"))
     symbol = D._clean(body.get("symbol", ""))
+    if market == "US":
+        symbol = symbol.replace(".", "-")
     if not re.fullmatch(r"[A-Z0-9&.-]{1,25}", symbol):
-        raise ValueError("Enter a valid NSE ticker.")
-    month = pd.Period(body.get("signal") or D.last_cutoff().date(), "M")
+        raise ValueError("Enter a valid " + ("US" if market == "US" else "NSE") + " ticker.")
+    month = pd.Period(body.get("signal") or D.last_cutoff(market=market).date(), "M")
     ema_span = int(body.get("emaSpan", E.DEFAULTS["ema_span"]))
     if not 3 <= ema_span <= 36:
         raise ValueError("EMA span must be from 3 to 36.")
     store = price_store()
-    store.update([symbol], D.last_cutoff())
-    if not store.coverage([symbol]):
+    store.update([symbol], D.last_cutoff(market=market), market=market)
+    if not store.coverage([symbol], market):
         raise ValueError(f"No Yahoo Finance price data for {symbol}.")
-    return build_price_chart(store.panel([symbol]), symbol, month, ema_span)
+    return build_price_chart(store.panel([symbol], market), symbol, month, ema_span, market)
 
 
 def screener(body, params, ind, months, latest, names, industries):
@@ -145,9 +151,11 @@ def screener(body, params, ind, months, latest, names, industries):
     preferred = candidates.iloc[0]["Symbol"] if not candidates.empty else (
         "RELIANCE" if "RELIANCE" in symbols else symbols[0]
     )
-    preview = build_price_chart(price_store().panel([preferred]), preferred, month, params["ema_span"])
+    market = D.market_of(body.get("index"))
+    preview = build_price_chart(price_store().panel([preferred], market), preferred, month, params["ema_span"], market)
     exits = []
-    for symbol in dict.fromkeys(D._clean(item) for item in body.get("holdings", "").split(",") if item.strip()):
+    held = (D._clean(item) for item in body.get("holdings", "").split(",") if item.strip())
+    for symbol in dict.fromkeys(h.replace(".", "-") if market == "US" else h for h in held):
         price = ind["C"].loc[month].get(symbol)
         ema = ind["E"].loc[month].get(symbol)
         if pd.isna(price) or pd.isna(ema):
@@ -171,7 +179,8 @@ def backtest(body, params, ind, months, latest, names, industries):
         raise ValueError(f"Choose a first signal month before the valuation month. The last completed month is {latest}.")
     res = E.run_backtest(ind, params, months, months.index(start), months.index(end), names, industries)
     vals = res["vals"]
-    reference, sources = benchmarks((start - 1).start_time.date(), (end + 1).start_time.date(), body.get("bench", "TRI"))
+    reference, sources = benchmarks((start - 1).start_time.date(), (end + 1).start_time.date(), body.get("bench", "TRI"),
+                                    D.market_of(body.get("index")))
     curves = pd.DataFrame({"Strategy": vals["Value"]})
     for name in reference.columns:
         curves[name] = reference[name].reindex(curves.index)

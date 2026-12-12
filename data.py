@@ -10,6 +10,9 @@ Data layer for the EMA-Reclaim app (no Streamlit imports - testable on its own).
                        re-adjusts history (new split / dividend) the symbol is re-downloaded.
 * Benchmarks         : Nifty 50 / Nifty 500 Total Return Index (or price index) from the
                        niftyindices.com historical API; Yahoo price index as fallback.
+* US indices         : S&P 500 and Nasdaq 100 lists (Wikipedia-derived CSVs on GitHub, bundled
+                       snapshot as fallback), Yahoo prices without the .NS suffix, S&P 500 /
+                       Nasdaq-100 benchmarks from Yahoo. Prices count as final after 5 pm New York.
 """
 
 from __future__ import annotations
@@ -57,10 +60,52 @@ DERIVED = {"Nifty Total Market": ("Nifty 500", "Nifty Microcap 250")}
 
 BENCH = {"Nifty 50": ("NIFTY 50", "^NSEI"), "Nifty 500": ("NIFTY 500", "^CRSLDX")}
 
+# ---- US indices (market "US"). Lists: GitHub CSVs kept current from Wikipedia, then the bundled snapshot.
+US_INDEX_SOURCES = {
+    "S&P 500": {"file": "sp500_constituents.csv",
+                "urls": ["https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"]},
+    "Nasdaq 100": {"file": "nasdaq100_constituents.csv",
+                   "urls": ["https://raw.githubusercontent.com/Gary-Strauss/NASDAQ100_Constituents/master/data/nasdaq100_constituents.csv",
+                            "https://raw.githubusercontent.com/Gary-Strauss/NASDAQ100_Constituents/main/data/nasdaq100_constituents.csv"]},
+}
+US_SNAPSHOT_DATE = "7 Dec 2026"
+INDICES = list(INDEX_FILES) + list(US_INDEX_SOURCES)          # everything the app offers
+# Yahoo benchmarks for US universes: (name, total-return ticker, price ticker)
+US_BENCH = {"S&P 500": ("^SP500TR", "^GSPC"), "Nasdaq 100": ("^XNDX", "^NDX")}
+US_TZ = timezone(timedelta(hours=-5))                         # fallback if zoneinfo is unavailable
+US_CUTOFF_LOCAL = (17, 0)                                     # 5 pm New York: the day's prices are final
+
+
+def market_of(index_name: str | None) -> str:
+    """'US' for the US indices, 'IN' for every NSE index."""
+    return "US" if index_name in US_INDEX_SOURCES else "IN"
+
+
+def currency_of(market: str) -> str:
+    return "$" if market == "US" else "₹"
+
 
 # ════════════════════════════════════════════════════════════════════ time
-def last_cutoff(now: datetime | None = None) -> datetime:
-    """Most recent weekday 5 pm IST that has passed - prices fetched before it are stale."""
+def _new_york():
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("America/New_York")
+    except Exception:  # noqa: BLE001
+        return US_TZ
+
+
+def last_cutoff(now: datetime | None = None, market: str = "IN") -> datetime:
+    """Most recent weekday 5 pm (IST for NSE, New York for US) that has passed - prices fetched
+    before it are stale. Returned in IST."""
+    if market == "US":
+        ny = _new_york()
+        now_ny = (now or datetime.now(IST)).astimezone(ny)
+        d = now_ny.date()
+        if (now_ny.hour, now_ny.minute) < US_CUTOFF_LOCAL:
+            d -= timedelta(days=1)
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+        return datetime(d.year, d.month, d.day, *US_CUTOFF_LOCAL, tzinfo=ny).astimezone(IST)
     now = (now or datetime.now(IST)).astimezone(IST)
     d = now.date()
     if (now.hour, now.minute) < SESSION_CUTOFF_IST:
@@ -110,7 +155,45 @@ def _download_list(fname: str) -> tuple[pd.DataFrame, str]:
     raise RuntimeError("\n".join(errors))
 
 
+def parse_us_constituents(df: pd.DataFrame) -> pd.DataFrame:
+    """S&P 500 / Nasdaq 100 CSVs -> Symbol (Yahoo form: BRK.B -> BRK-B), Company Name, Industry (GICS sector)."""
+    df = df.copy()
+    df.columns = [str(c).strip() for c in df.columns]
+    pick = lambda *names: next((c for c in names if c in df.columns), None)  # noqa: E731
+    sym = pick("Symbol", "Ticker")
+    if sym is None:
+        raise ValueError(f"No 'Symbol' or 'Ticker' column (columns: {list(df.columns)})")
+    name, sector = pick("Security", "Company", "Company Name", "Name"), pick("GICS Sector", "GICS_Sector", "Sector", "Industry")
+    out = pd.DataFrame({
+        "Symbol": df[sym].astype(str).str.strip().str.upper().str.replace(".", "-", regex=False),
+        "Company Name": df[name].astype(str).str.strip() if name else "",
+        "Industry": df[sector].astype(str).str.strip() if sector else "",
+    })
+    out = out[out["Symbol"].str.fullmatch(r"[A-Z0-9-]{1,12}")]
+    return out.drop_duplicates("Symbol").reset_index(drop=True)
+
+
+def fetch_us_constituents(index_name: str) -> tuple[pd.DataFrame, str]:
+    spec, errors = US_INDEX_SOURCES[index_name], []
+    for url in spec["urls"]:
+        try:
+            r = requests.get(url, headers={"User-Agent": UA, "Accept": "text/csv,*/*"}, timeout=25)
+            r.raise_for_status()
+            df = parse_us_constituents(pd.read_csv(io.StringIO(r.text)))
+            if len(df) < 90:
+                raise ValueError(f"only {len(df)} rows")
+            return df, url
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{url}: {e}")
+    snapshot = CONSTITUENT_SNAPSHOTS / spec["file"]
+    if snapshot.is_file():
+        return parse_us_constituents(pd.read_csv(snapshot)), f"{index_name} snapshot · {US_SNAPSHOT_DATE}"
+    raise RuntimeError(f"Could not download the {index_name} list.\n" + "\n".join(errors))
+
+
 def fetch_constituents(index_name: str) -> tuple[pd.DataFrame, str]:
+    if index_name in US_INDEX_SOURCES:
+        return fetch_us_constituents(index_name)
     try:
         return _download_list(INDEX_FILES[index_name])
     except Exception as e1:  # noqa: BLE001
@@ -163,6 +246,15 @@ class PriceStore:
         self.pause = pause
         self.version = 0                       # bumps on every change -> cache key for callers
 
+    # ---- markets: NSE symbols keep their old keys (existing caches stay valid); US symbols get "@US"
+    @staticmethod
+    def key(sym: str, market: str = "IN") -> str:
+        return f"{sym}@US" if market == "US" else sym
+
+    @staticmethod
+    def ticker(sym: str, market: str = "IN") -> str:
+        return sym if market == "US" else f"{sym}.NS"
+
     # ---- persistence
     def _path(self, sym: str) -> str:
         return os.path.join(self.dir, quote(sym, safe="") + ".pkl")
@@ -192,10 +284,10 @@ class PriceStore:
             pass
 
     # ---- status / update
-    def plan(self, symbols, fresh_after: datetime) -> tuple[list, list]:
+    def plan(self, symbols, fresh_after: datetime, market: str = "IN") -> tuple[list, list]:
         full, stale = [], []
         for s in symbols:
-            rec = self._get(s)
+            rec = self._get(self.key(s, market))
             if rec is None or rec["df"].empty:
                 if rec is None or rec["fetched"] < fresh_after:
                     full.append(s)
@@ -203,13 +295,13 @@ class PriceStore:
                 stale.append(s)
         return full, stale
 
-    def _fetch(self, syms: list[str], start: str, progress=None, done0=0, total=1) -> dict:
+    def _fetch(self, syms: list[str], start: str, progress=None, done0=0, total=1, market: str = "IN") -> dict:
         got = {}
         for i in range(0, len(syms), self.batch):
             chunk = syms[i:i + self.batch]
             for attempt in range(3):
                 try:
-                    got.update(self.downloader([f"{s}.NS" for s in chunk], start))
+                    got.update(self.downloader([self.ticker(s, market) for s in chunk], start))
                     break
                 except Exception:  # noqa: BLE001
                     time.sleep(self.pause * (attempt + 2))
@@ -221,16 +313,17 @@ class PriceStore:
             time.sleep(self.pause * 3)
             for i in range(0, len(missing), 20):
                 try:
-                    got.update(self.downloader([f"{s}.NS" for s in missing[i:i + 20]], start))
+                    got.update(self.downloader([self.ticker(s, market) for s in missing[i:i + 20]], start))
                 except Exception:  # noqa: BLE001
                     pass
                 time.sleep(self.pause)
         return got
 
-    def update(self, symbols, fresh_after: datetime, progress=None) -> dict:
+    def update(self, symbols, fresh_after: datetime, progress=None, market: str = "IN") -> dict:
         """Bring `symbols` up to date. Returns counts for display."""
+        k = lambda s: self.key(s, market)  # noqa: E731
         with self.lock:
-            full, stale = self.plan(symbols, fresh_after)
+            full, stale = self.plan(symbols, fresh_after, market)
             now = datetime.now(IST)
             stats = {"full": len(full), "refreshed": len(stale), "re-downloaded": 0, "failed": []}
             total = len(full) + len(stale)
@@ -240,18 +333,18 @@ class PriceStore:
             redo = []
             # symbols whose data stopped long ago (suspended / renamed) get a full refresh
             cutoff_old = pd.Timestamp(now.date()) - pd.Timedelta(days=40)
-            old = [s for s in stale if self._get(s)["df"].index.max() < cutoff_old]
+            old = [s for s in stale if self._get(k(s))["df"].index.max() < cutoff_old]
             stale = [s for s in stale if s not in old]
             full = full + old
             if stale:
-                last = min(self._get(s)["df"].index.max() for s in stale)
+                last = min(self._get(k(s))["df"].index.max() for s in stale)
                 start = (last - timedelta(days=12)).strftime("%Y-%m-%d")
-                got = self._fetch(stale, start, progress, 0, total)
+                got = self._fetch(stale, start, progress, 0, total, market)
                 for s in stale:
-                    old = self._get(s)["df"]
+                    old = self._get(k(s))["df"]
                     new = got.get(s)
                     if new is None or new.empty:
-                        self._put(s, old, now)              # nothing new (holiday) - keep
+                        self._put(k(s), old, now)           # nothing new (holiday) - keep
                         continue
                     common = old.index.intersection(new.index)
                     if len(common):
@@ -259,26 +352,26 @@ class PriceStore:
                         if len(ratio) and (ratio - 1).abs().max() > 0.002:
                             redo.append(s)
                             continue
-                    self._put(s, pd.concat([old.astype("float64"), new]), now)
+                    self._put(k(s), pd.concat([old.astype("float64"), new]), now)
             full_all = full + redo
             stats["re-downloaded"] = len(redo)
             if full_all:
-                got = self._fetch(full_all, DATA_START, progress, len(stale), total + len(redo))
+                got = self._fetch(full_all, DATA_START, progress, len(stale), total + len(redo), market)
                 for s in full_all:
                     df = got.get(s)
                     if df is None or df.empty:
                         stats["failed"].append(s)
-                        if self._get(s) is None:
-                            self._put(s, pd.DataFrame(columns=list(FIELDS), dtype="float64"), now)
+                        if self._get(k(s)) is None:
+                            self._put(k(s), pd.DataFrame(columns=list(FIELDS), dtype="float64"), now)
                     else:
-                        self._put(s, df, now)
+                        self._put(k(s), df, now)
             self.version += 1
             return stats
 
-    def panel(self, symbols) -> dict[str, pd.DataFrame]:
+    def panel(self, symbols, market: str = "IN") -> dict[str, pd.DataFrame]:
         """{field: DataFrame(date x symbol)} for the symbols that have data."""
-        frames = {s: self._get(s)["df"] for s in symbols
-                  if self._get(s) is not None and not self._get(s)["df"].empty}
+        recs = {s: self._get(self.key(s, market)) for s in symbols}
+        frames = {s: r["df"] for s, r in recs.items() if r is not None and not r["df"].empty}
         if not frames:
             raise RuntimeError("No price data available for this universe.")
         out = {}
@@ -286,8 +379,9 @@ class PriceStore:
             out[f] = pd.concat({s: df[f] for s, df in frames.items()}, axis=1).sort_index().astype("float64")
         return out
 
-    def coverage(self, symbols) -> int:
-        return sum(1 for s in symbols if self._get(s) is not None and not self._get(s)["df"].empty)
+    def coverage(self, symbols, market: str = "IN") -> int:
+        recs = (self._get(self.key(s, market)) for s in symbols)
+        return sum(1 for r in recs if r is not None and not r["df"].empty)
 
 
 # ═══════════════════════════════════════════════════════════ benchmarks
@@ -367,8 +461,29 @@ def fetch_index_yahoo(ticker: str, start: date, end: date) -> pd.Series:
     return c.dropna()
 
 
-def fetch_benchmarks(start: date, end: date, kind: str = "TRI") -> tuple[pd.DataFrame, dict]:
+def fetch_us_benchmarks(start: date, end: date, kind: str = "TRI") -> tuple[pd.DataFrame, dict]:
+    """Monthly closes of the S&P 500 and Nasdaq-100 from Yahoo (total return index when available)."""
+    out, src = {}, {}
+    for name, (tri, price) in US_BENCH.items():
+        errs, ser = [], None
+        for t, label in ([(tri, "total return"), (price, "price index")] if kind == "TRI" else [(price, "price index")]):
+            try:
+                ser = fetch_index_yahoo(t, start, end)
+                src[name] = f"Yahoo {t} ({label})"
+                break
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"{t}: {e}")
+        if ser is None:
+            src[name] = "unavailable - " + "; ".join(errs)
+            continue
+        out[name] = ser.groupby(ser.index.to_period("M")).last()
+    return (pd.concat(out, axis=1) if out else pd.DataFrame()), src
+
+
+def fetch_benchmarks(start: date, end: date, kind: str = "TRI", market: str = "IN") -> tuple[pd.DataFrame, dict]:
     """Monthly (period index) closes of Nifty 50 and Nifty 500. kind: 'TRI' or 'PRICE'."""
+    if market == "US":
+        return fetch_us_benchmarks(start, end, kind)
     out, src = {}, {}
     for name, (api, yh) in BENCH.items():
         ser = None

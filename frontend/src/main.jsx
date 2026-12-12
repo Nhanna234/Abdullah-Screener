@@ -13,7 +13,10 @@ import Research from './Research.jsx'
 import './style.css'
 
 const INDEXES = ['Nifty 50', 'Nifty 100', 'Nifty 200', 'Nifty LargeMidcap 250',
-  'Nifty Smallcap 100', 'Nifty Smallcap 250', 'Nifty 500', 'Nifty Microcap 250', 'Nifty Total Market']
+  'Nifty Smallcap 100', 'Nifty Smallcap 250', 'Nifty 500', 'Nifty Microcap 250', 'Nifty Total Market', 'S&P 500', 'Nasdaq 100']
+const US_INDEXES = ['S&P 500', 'Nasdaq 100']
+const currencyOf = index => US_INDEXES.includes(index) ? '$' : '₹'
+let CUR = '₹'                                  // currency of the result on screen (set in App)
 const DEFAULTS = {
   ema_span: 12, min_ret: .05, min_cr: .8, min_dist_low: .3, low_lookback: 12,
   slope_window: 6, flat_band: .03, a_ema_rise: .2, exit_ext: 1.7, min_history: 24,
@@ -22,12 +25,12 @@ const DEFAULTS = {
   b_low_hi: .05, b_min_ret: .05, b_min_cr: .6, b_use_vol_dry: true,
   b_vol_dry: .8, b_use_vol_exp: false, rk_buffer: 15, rk_rebalance: 3,
 }
-const BENCH_COLORS = { Strategy: '#107457', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
-const RANKED_COLORS = { 'Ranked book': '#107457', 'First come (current)': '#9b6bb3', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
+const BENCH_COLORS = { Strategy: '#107457', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
+const RANKED_COLORS = { 'Ranked book': '#107457', 'First come (current)': '#9b6bb3', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
 const SIGNAL_COLORS = { 'B · Pullback': '#107457', 'A · Reclaim': '#b28549' }
-const num = (value, digits = 2) => Number.isFinite(value) ? value.toLocaleString('en-IN', { maximumFractionDigits: digits }) : '—'
+const num = (value, digits = 2) => Number.isFinite(value) ? value.toLocaleString(CUR === '$' ? 'en-US' : 'en-IN', { maximumFractionDigits: digits }) : '—'
 const pct = value => Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : '—'
-const rupee = value => Number.isFinite(value) ? '₹' + num(value, 0) : '—'
+const rupee = value => Number.isFinite(value) ? CUR + num(value, 0) : '—'
 const monthLabel = value => value ? new Date(value + '-01T00:00:00Z').toLocaleDateString('en-GB',
   { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'
 const percentPattern = /return|drawdown|volatility|cash %|exposure|expectancy|slope|above 12m low|low vs ema|win rate|avg win|avg loss|positive months|months beating|alpha|share of profit|cagr|best month|worst month|ema rise|^weight$/i
@@ -91,6 +94,7 @@ function Plot({ rows, palette, tick = num, bars = false }) {
 }
 
 function Settings({ close, params, setParams, draft, update }) {
+  const cur = currencyOf(draft.index)
   const put = (key, value) => setParams(old => ({ ...old, [key]: value }))
   const number = (key, label, min, max, step = 1, scale = 1, fallback = null) => <Field label={label}>
     <input type="number" min={min} max={max} step={step} value={(params[key] ?? fallback) * scale} onChange={event => put(key, +event.target.value / scale)}/>
@@ -107,7 +111,7 @@ function Settings({ close, params, setParams, draft, update }) {
     <label className="check"><input type="checkbox" checked={!!draft.refresh} onChange={event => update({ refresh: event.target.checked })}/>Refresh prices on next run</label>
     <h3>Shared rules</h3><div className="setting-grid">
       {number('ema_span','EMA span (months)',3,36)}{number('min_dist_low','Min. above 12-month low (%)',0,500,5,100)}
-      {number('min_history','Min. history (months)',12,120)}{number('min_turnover_cr','Min. daily turnover (₹ crore)',0,100,.5)}
+      {number('min_history','Min. history (months)',12,120)}{number('min_turnover_cr',cur === '$' ? 'Min. daily turnover ($ crore = $10M)' : 'Min. daily turnover (₹ crore)',0,100,.5)}
       <label className="check"><input type="checkbox" checked={params.exit_ext != null} onChange={event => put('exit_ext',event.target.checked ? 1.7 : null)}/>Use extension limit</label>
       {number('exit_ext','Extension limit (× EMA)',1.1,5,.05,1,1.7)}
     </div>
@@ -124,7 +128,7 @@ function Settings({ close, params, setParams, draft, update }) {
       {toggle('b_use_vol_dry','Require lower pullback volume')}{toggle('b_use_vol_exp','Require reversal volume expansion')}
     </div>
     <h3>Portfolio & benchmarks</h3><div className="setting-grid">
-      {number('slots','Portfolio slots',1,50)}{number('capital','Starting capital (₹)',10000,1e9,100000)}
+      {number('slots','Portfolio slots',1,50)}{number('capital',`Starting capital (${cur})`,10000,1e9,100000)}
       {number('cost','Trading cost per side (%)',0,2,.05,100)}{number('cash_yield','Idle cash yield (% p.a.)',0,12,.5,100)}
       <Field label="Execution"><Select value={params.execution} change={value => put('execution',value)}><option value="next_open">Next trading day’s open</option><option value="close">Signal month close</option></Select></Field>
       <Field label="Benchmarks"><Select value={draft.bench} change={bench => update({bench})}><option value="TRI">Total return index</option><option value="PRICE">Price index</option></Select></Field>
@@ -212,7 +216,7 @@ function Backtest({ report, download, exporting, params, setParams, rerun, busy 
   const chartKey = { Growth: 'growth', Drawdown: 'drawdown', Rolling: 'rolling' }[chart]
   const [tableKey, title] = REPORT_TABS[section]
   if (!report) return <Panel title="Backtest results" hint="Choose a first signal month and a final valuation month.">
-    <div className="empty backtest-empty"><BarChart3 size={26}/> Run a backtest to compare the strategy against NSE benchmarks.</div>
+    <div className="empty backtest-empty"><BarChart3 size={26}/> Run a backtest to compare the strategy against its index benchmarks.</div>
   </Panel>
   const ruleSwitch = <div className="rule-switch"><span>Portfolio rule</span><Tabs options={RULE_TABS} value={rule} change={setRule}/></div>
   if (rule === 'Ranked book') return <>{ruleSwitch}<RankedBook report={report} params={params} setParams={setParams} rerun={rerun} busy={busy}/></>
@@ -227,7 +231,7 @@ function Backtest({ report, download, exporting, params, setParams, rerun, busy 
       <Card icon={Activity} label="Max drawdown" value={pct(metrics['Max drawdown'])} note="Peak-to-trough decline" tone="amber"/>
       <Card icon={Layers3} label="Portfolio trades" value={num(report.trades.length, 0)} note="Open and closed positions" tone="slate"/>
     </div>
-    <Panel title={{Growth:'Growth of ₹100',Drawdown:'Drawdown',Rolling:'Rolling 12-month return'}[chart]} hint="Month-end strategy and benchmark performance" action={<Tabs options={['Growth','Drawdown','Rolling']} value={chart} change={setChart}/>}>
+    <Panel title={{Growth:`Growth of ${CUR}100`,Drawdown:'Drawdown',Rolling:'Rolling 12-month return'}[chart]} hint="Month-end strategy and benchmark performance" action={<Tabs options={['Growth','Drawdown','Rolling']} value={chart} change={setChart}/>}>
       <Plot rows={report[chartKey]} palette={BENCH_COLORS} tick={chart === 'Growth' ? rupee : pct}/>
     </Panel>
     <div className="analysis"><div className="analysis-nav" aria-label="Backtest report">{Object.keys(REPORT_TABS).map(label =>
@@ -299,7 +303,7 @@ function RankedBook({ report, params, setParams, rerun, busy }) {
       <Card icon={Activity} label="Max drawdown" value={pct(m['Max drawdown'])} note={'First come: ' + pct(fc['Max drawdown'])} tone="amber"/>
       <Card icon={CalendarDays} label="Next rebalance" value={monthLabel(rk.nextRebalance)} note={rk.rebalanceNow ? monthLabel(report.last) + ' was a rebalance month' : 'At that month-end close'} tone="slate"/>
     </div>
-    <Panel title={{ Growth: 'Growth of ₹100', Drawdown: 'Drawdown' }[chart]} hint="Ranked book against the first-come strategy and benchmarks" action={<Tabs options={['Growth', 'Drawdown']} value={chart} change={setChart}/>}>
+    <Panel title={{ Growth: `Growth of ${CUR}100`, Drawdown: 'Drawdown' }[chart]} hint="Ranked book against the first-come strategy and benchmarks" action={<Tabs options={['Growth', 'Drawdown']} value={chart} change={setChart}/>}>
       <Plot rows={rk[chart.toLowerCase()]} palette={RANKED_COLORS} tick={chart === 'Growth' ? rupee : pct}/>
     </Panel>
     <div className="analysis"><div className="analysis-nav" aria-label="Ranked book report">{Object.keys(RANKED_TABS).map(label =>
@@ -327,6 +331,8 @@ function App() {
   const onRules = mode === 'rules'
   const onResearch = mode === 'research'
   const onInfo = onRules || onResearch          // pages without the run controls
+  const usMarket = US_INDEXES.includes(draft.index)
+  CUR = report?.currency || currencyOf(draft.index)
 
   useEffect(() => {
     if (!streamlitRequest) {
@@ -368,7 +374,7 @@ function App() {
     setBusy('chart')
     setError('')
     try {
-      return await streamlitRequest('chart', { symbol, signal: signalMonth || draft.signal, emaSpan: emaSpan ?? params.ema_span })
+      return await streamlitRequest('chart', { symbol, index: report?.index || draft.index, signal: signalMonth || draft.signal, emaSpan: emaSpan ?? params.ema_span })
     } catch (failure) {
       setError(failure.message)
       return null
@@ -414,7 +420,7 @@ function App() {
       </nav>
       <div className="nav-label secondary">CONFIGURATION</div>
       <nav><button type="button" onClick={openSettings}><Settings2 size={19}/>Strategy settings</button></nav>
-      <div className="sidebar-foot"><div className="exchange-icon"><Activity size={17}/></div><div><strong>NSE equities</strong><small>Monthly signals</small></div></div>
+      <div className="sidebar-foot"><div className="exchange-icon"><Activity size={17}/></div><div><strong>{usMarket ? 'US equities' : 'NSE equities'}</strong><small>Monthly signals</small></div></div>
     </aside>
     <main>
       <header className="topbar"><div className="breadcrumb">
@@ -424,13 +430,14 @@ function App() {
       <div className="content">
         <section className="hero">
           <div className="hero-copy"><h1>{onScreener ? 'EMA signal screener' : onRules ? 'Rules & logic' : onResearch ? 'Research' : 'Strategy backtest'}</h1>
-            <p>{onScreener ? 'Find monthly EMA reclaims and pullback reversals across NSE equities.' : onRules ? 'How the screener and backtest decide, with your current settings.' : onResearch ? 'What testing has shown about this strategy, question by question, with the data.' : 'Measure how monthly signals translate into a slot-based portfolio.'}</p>
+            <p>{onScreener ? `Find monthly EMA reclaims and pullback reversals across ${usMarket ? 'US' : 'NSE'} equities.` : onRules ? 'How the screener and backtest decide, with your current settings.' : onResearch ? 'What testing has shown about this strategy, question by question, with the data.' : 'Measure how monthly signals translate into a slot-based portfolio.'}</p>
           </div>
           <div className="hero-mark" aria-hidden="true"><ChartNoAxesCombined size={144} strokeWidth={.75}/></div>
           <div className="hero-badge"><CalendarDays size={16}/><span>Latest completed month<strong>{monthLabel(config.latest)}</strong></span></div>
         </section>
         {!onInfo && <form className="controls ema-controls" onSubmit={submit}>
-          <Field label="Stock universe"><Select value={draft.index} change={index => update({index})}>{config.indices.map(index => <option key={index}>{index}</option>)}</Select></Field>
+          <Field label="Stock universe"><Select value={draft.index} change={index => update({index})}><optgroup label="India · NSE">{config.indices.filter(index => !US_INDEXES.includes(index)).map(index => <option key={index}>{index}</option>)}</optgroup>
+            <optgroup label="United States">{config.indices.filter(index => US_INDEXES.includes(index)).map(index => <option key={index}>{index}</option>)}</optgroup></Select></Field>
           <Field label="Buy setup"><Select value={params.setups} change={setups => setParams(old => ({...old,setups}))}><option value="B">B · Pullback reversal</option><option value="A">A · EMA reclaim</option><option value="A+B">Both setups</option></Select></Field>
           {onScreener ? <Field label="Signal month"><input type="month" required value={draft.signal} onChange={event => update({signal:event.target.value})}/></Field> : <>
             <Field label="First signal month"><input type="month" required value={draft.first} onChange={event => update({first:event.target.value})}/></Field>
@@ -441,7 +448,7 @@ function App() {
         </form>}
         {!!busy && !['export','chart'].includes(busy) && <div className="notice" role="status"><Activity size={17}/>Fetching market data and calculating results. The first load can take a few minutes.</div>}
         {error && <div className="notice error" role="alert">{error}</div>}
-        {report && <div className="report-meta"><Filter size={15}/><strong>{report.index}</strong><span>{report.covered} / {report.constituents} stocks covered</span><span>Prices to {report.asOf}</span><span>{report.source.startsWith('http') ? 'NSE constituent list' : report.source}</span></div>}
+        {report && <div className="report-meta"><Filter size={15}/><strong>{report.index}</strong><span>{report.covered} / {report.constituents} stocks covered</span><span>Prices to {report.asOf}</span><span>{report.source.startsWith('http') ? (report.market === 'US' ? 'Constituent list (Wikipedia, via GitHub)' : 'NSE constituent list') : report.source}</span></div>}
         {report?.notices.map(message => <div key={message} className="notice"><CircleHelp size={16}/>{message}</div>)}
         {onResearch
           ? <Research/>

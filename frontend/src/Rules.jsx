@@ -85,6 +85,13 @@ export default function Rules({ params, defaults, indices, bench }) {
           fully reverses the next day is treated as a bad print and removed. Each day’s high and low are widened to include
           its open and close.</li>
         <li>Only sessions up to the latest 5:00 pm IST cutoff are used, so a trading day in progress never counts.</li>
+        <li><strong>US indices (S&amp;P 500, Nasdaq 100):</strong> today’s list from Wikipedia-derived CSV files on GitHub
+          (datasets/s-and-p-500-companies and Gary-Strauss/NASDAQ100_Constituents), falling back to the bundled snapshot of
+          7 Dec 2026. Tickers use Yahoo’s form (BRK.B → BRK-B); “Industry” shows the GICS sector. Prices come from Yahoo
+          without the .NS suffix and are stored separately from NSE stocks (CCL, HAL, IEX and PTC exist on both). Prices count
+          as final after 5:00 pm New York time. All amounts are in US dollars: starting capital is in $, and the turnover
+          filter’s “1 crore” means $10 million a day. Every rule, setting and the Ranked book work the same way as for NSE;
+          review the cost per side and idle cash yield for US trading.</li>
       </ul>
     </Section>
 
@@ -267,6 +274,9 @@ export default function Rules({ params, defaults, indices, bench }) {
           niftyindices.com (Settings → Benchmarks). If the Total Return Index cannot be fetched, the niftyindices price
           index is used, and if that also fails, Yahoo Finance (^NSEI, ^CRSLDX; price only). The source used is listed
           under “Benchmark sources”.</li>
+        <li><strong>S&amp;P 500 and Nasdaq 100</strong> (US indices only, instead of the Nifty lines): from Yahoo Finance,
+          total return indices ^SP500TR and ^XNDX, or the price indices ^GSPC and ^NDX when “Price index” is selected or the
+          total return series is unavailable.</li>
         <li><strong>Equal-weight universe:</strong> average monthly return of every stock in the selected universe,
           rebalanced monthly. It carries the same survivorship bias as the strategy, so it is the fairest comparison.</li>
         <li>All lines are rebased to 100 at the first month.</li>
