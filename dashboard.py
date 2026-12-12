@@ -18,10 +18,17 @@ def records(frame):
     return json.loads(frame.to_json(orient="records", date_format="iso"))
 
 
-@st.cache_resource
-def price_store():
+@st.cache_resource(max_entries=1)
+def _price_store(class_id):
     fallback = os.path.join(tempfile.gettempdir(), "ema_reclaim_prices")
     return D.PriceStore(os.environ.get("EMA_APP_CACHE", fallback))
+
+
+def price_store():
+    """One shared store per loaded version of data.PriceStore. After a deploy reloads data.py the
+    class is a new object with a new id, so a fresh store is built (prices still come from the same
+    disk cache) instead of reusing the store built from the old code; the old one is dropped."""
+    return _price_store(id(D.PriceStore))
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
