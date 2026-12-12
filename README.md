@@ -52,7 +52,7 @@ Indices: Nifty 50, 100, 200, LargeMidcap 250, Smallcap 100, Smallcap 250, 500, M
 - **Benchmarks** default to the Total Return Index (stock prices are dividend-adjusted), from niftyindices.com,
   with the price index or Yahoo as fallback; the source used is shown under the backtest KPIs.
 - **Survivorship bias.** Today's constituent list is used for every past month, which flatters the
-  backtest. The equal-weight universe line shares the same bias and is the fairer comparison.
+  backtest; the index benchmarks do not share this bias, so the gap to them is overstated.
 
 Rules output, not investment advice.
 

@@ -191,7 +191,6 @@ def backtest(body, params, ind, months, latest, names, industries):
     curves = pd.DataFrame({"Strategy": vals["Value"]})
     for name in reference.columns:
         curves[name] = reference[name].reindex(curves.index)
-    curves["Equal-weight universe"] = res["ew"].reindex(curves.index)
     curves = curves.dropna(axis=1, how="all")
     for name in curves:
         curves[name] = curves[name] / curves[name].dropna().iloc[0] * 100

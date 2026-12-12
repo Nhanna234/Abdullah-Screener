@@ -259,7 +259,7 @@ export default function Rules({ params, defaults, indices, bench }) {
           stock with its action at the next open: Sell, Buy (a free slot), Hold or Watch. Run to the latest completed month to
           use it as the live trade list.</li>
         <li><strong>Tabs:</strong> Holdings (with rank now and entry month), Ranked list, Performance (Ranked book against
-          first come, benchmarks and the equal-weight universe), Rebalances (sold and bought each month-end, with reasons),
+          first come and the benchmarks), Rebalances (sold and bought each month-end, with reasons),
           Trades and Monthly. The Rebalance and Hold settings are on the tab; press Recalculate after changing them. Export
           Excel adds the Ranked sheets.</li>
         <li><strong>What it does not fix:</strong> the same survivorship bias as every backtest here (section 12). Research
@@ -277,8 +277,6 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li><strong>S&amp;P 500 and Nasdaq 100</strong> (US indices only, instead of the Nifty lines): from Yahoo Finance,
           total return indices ^SP500TR and ^XNDX, or the price indices ^GSPC and ^NDX when “Price index” is selected or the
           total return series is unavailable.</li>
-        <li><strong>Equal-weight universe:</strong> average monthly return of every stock in the selected universe,
-          rebalanced monthly. It carries the same survivorship bias as the strategy, so it is the fairest comparison.</li>
         <li>All lines are rebased to 100 at the first month.</li>
         <li><strong>CAGR</strong> (shown for one year or more); <strong>Volatility</strong> = standard deviation of monthly
           returns × √12; <strong>Sharpe</strong> = (average monthly return × 12 − cash yield) ÷ volatility;
