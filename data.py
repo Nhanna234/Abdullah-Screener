@@ -21,6 +21,7 @@ import io
 import json
 import os
 import pickle
+import re
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -155,6 +156,47 @@ def _download_list(fname: str) -> tuple[pd.DataFrame, str]:
         if not frame.empty:
             return frame, f"NSE snapshot · {SNAPSHOT_DATES.get(fname, '15 Nov 2026')}"
     raise RuntimeError("\n".join(errors))
+
+
+def parse_history(text: str, market: str = "IN") -> dict:
+    """Point-in-time constituent history (same format as the Momentum Lab upload): one column per
+    effective date with a YYYY-MM-DD header, tickers below. Returns {Timestamp: [symbols]} sorted by date."""
+    frame = pd.read_csv(io.StringIO(text.lstrip("\ufeff")), dtype=str)
+    headers = [str(c).strip() for c in frame.columns]
+    dup = [h for h in headers if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.\d+", h)]
+    if dup:
+        raise ValueError(f"The effective date {dup[0].split('.')[0]} appears more than once.")
+    bad = [h for h in headers if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", h)]
+    if bad:
+        raise ValueError("Use YYYY-MM-DD for every effective-date header (not: " + ", ".join(bad[:4]) + ").")
+    frame.columns = headers
+    lists = {}
+    for h in headers:
+        day = pd.Timestamp(h)
+        syms = [_clean(x) for x in frame[h].dropna().astype(str) if x.strip()]
+        if market == "US":
+            syms = [x.replace(".", "-") for x in syms]
+        syms = [x for x in dict.fromkeys(syms) if re.fullmatch(r"[A-Z0-9&.-]{1,25}", x)]
+        if day in lists:
+            raise ValueError(f"The effective date {h} appears twice.")
+        lists[day] = syms
+    lists = {d: lists[d] for d in sorted(lists) if lists[d]}
+    if not lists:
+        raise ValueError("The constituent history file has no tickers.")
+    return lists
+
+
+def membership(lists: dict, months, symbols) -> pd.DataFrame:
+    """Month x symbol True where the stock is in the list effective at that month-end: the latest
+    effective date on or before the month-end; months before the first date use the first list."""
+    days = sorted(lists)
+    rows = {}
+    for t in months:
+        end = t.end_time
+        day = max((d for d in days if d <= end), default=days[0])
+        rows[t] = pd.Series(True, index=lists[day])
+    frame = pd.DataFrame(rows).T.reindex(columns=list(symbols)).fillna(False).astype(bool)
+    return frame.reindex(index=list(months), fill_value=False)
 
 
 def parse_us_constituents(df: pd.DataFrame) -> pd.DataFrame:

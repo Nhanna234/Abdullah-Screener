@@ -148,6 +148,8 @@ def _rules(ind: dict, P: dict) -> dict:
     r = {}
     r["eligible"] = (ind["hist"] >= P["min_history"]) & \
         (ind["turn"] >= P["min_turnover_cr"] * 1e7) & ind["C"].notna()
+    if "member" in ind:                     # uploaded constituent history: only that month's members
+        r["eligible"] &= ind["member"]
     r["dist"] = ind["score"].notna() & (ind["score"] - 1 >= P["min_dist_low"])
     r["ext"] = (ind["ext"] <= P["exit_ext"]) if P["exit_ext"] else pd.DataFrame(True, ind["C"].index, ind["C"].columns)
     r["rising"] = ind["slope"] >= P["flat_band"]                       # Setup B
@@ -220,6 +222,8 @@ def screen_month(ind: dict, P: dict, t, names: dict, inds: dict) -> pd.DataFrame
         ret, cr, sc, ext, sl = (ind[x].at[t, s] for x in ("ret", "cr", "score", "ext", "slope"))
         hist, turn, e = ind["hist"].at[t, s], ind["turn"].at[t, s], ind["E"].at[t, s]
         why = []
+        if "member" in ind and not ind["member"].at[t, s]:
+            why.append("not in the index this month")
         if hist < P["min_history"]:
             why.append(f"history {int(hist)}m < {P['min_history']}m")
         if not (turn >= P["min_turnover_cr"] * 1e7):
@@ -532,8 +536,12 @@ def simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names=None, i
     m_cash = (1 + P["cash_yield"]) ** (1 / 12)
     hold, values, trades, log = {}, [], [], []
 
+    member = ind["member"].values if "member" in ind else None
+
     def ranking(i, need_px=True):
         ok = (since[i] >= 0) & ~np.isnan(score[i])
+        if member is not None:              # uploaded constituent history: only this month's members
+            ok &= member[i]
         if need_px:
             ok &= ~np.isnan(X[i])
         q = np.where(ok)[0]
@@ -560,7 +568,8 @@ def simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names=None, i
                     continue
                 r = rank_of.get(j)
                 if r is None:
-                    sells.append((j, "Not ranked at rebalance"))
+                    left = member is not None and not member[i, j]
+                    sells.append((j, "Left the index (not ranked) at rebalance" if left else "Not ranked at rebalance"))
                 elif r >= buffer:
                     sells.append((j, f"Rank {r + 1} below top {buffer} at rebalance"))
         sold = {j for j, _ in sells}
@@ -634,6 +643,7 @@ def simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names=None, i
                      "Setup": TIER[int(tier_v[s0, j])] if s0 >= 0 else "", "Latest signal": str(months[s0]) if s0 >= 0 else "",
                      "Close": C[end_idx, j], "12M EMA": Ev[end_idx, j], "Above 12M low": score[end_idx, j] - 1,
                      "Close/EMA": C[end_idx, j] / Ev[end_idx, j], "Held": "Yes" if j in hold else "",
+                     **({"In index": "Yes" if member[end_idx, j] else "No"} if member is not None else {}),
                      "Action": action})
     nxt = next(p for p in pd.period_range(months[end_idx] + 1, periods=every, freq="M") if rebalance_month(p, every))
     vals = pd.DataFrame(values).set_index("Month")

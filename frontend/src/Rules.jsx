@@ -73,6 +73,21 @@ export default function Rules({ params, defaults, indices, bench }) {
           nsearchives.nseindia.com, then the bundled NSE snapshot downloaded on 15 Nov 2026 (Nifty 1000: 13 Dec 2026). For Nifty Total Market, if all
           of those fail, the list is rebuilt from Nifty 500 + Nifty Microcap 250 (NSE’s own definition). A CSV uploaded in
           Settings replaces the list. Only EQ, BE and BZ series are kept. The source used is shown above the results.</li>
+        <li><strong>Constituent history (point-in-time universe):</strong> a CSV uploaded under Settings → “Upload
+          constituent history”, in the same format as the Momentum Lab: one column per effective date with a YYYY-MM-DD
+          header, tickers below. It replaces both the index list and any uploaded list. Each month uses the list with the
+          latest effective date on or before its month-end; months before the first date use the first list. Prices are
+          downloaded for every stock that appears on any date.
+          <ul>
+            <li>A stock can only give a signal (either setup) in a month when it was in that month’s list. The Screener
+              shows other stocks as “not in the index this month”.</li>
+            <li>Ranked Book: only that month’s members can be ranked and bought. A holding that leaves the index is no longer
+              ranked, so it is sold at the next quarterly rebalance (“Left the index”), unless a trend exit comes first. The
+              Ranked list gains an “In index” column.</li>
+            <li>First come: a holding that leaves the index is kept until its trend or extension exit, as before.</li>
+            <li>Stocks with no Yahoo prices (often delisted) are listed in a notice; they can never be bought here, so
+              results still flatter the strategy a little.</li>
+          </ul></li>
         <li><strong>Nifty 1000:</strong> NSE’s top 1,000 stocks. 997 are kept (986 EQ, 11 BE; 3 REITs dropped). It covers
           Nifty Total Market’s stocks plus about 250 smaller ones; those smaller stocks still have to pass the turnover
           filter.</li>
@@ -265,9 +280,10 @@ export default function Rules({ params, defaults, indices, bench }) {
           first come and the benchmarks), Rebalances (sold and bought each month-end, with reasons),
           Trades and Monthly. The Rebalance and Hold settings are on the tab; press Recalculate after changing them. Export
           Excel adds the Ranked sheets.</li>
-        <li><strong>What it does not fix:</strong> the same survivorship bias as every backtest here (section 12). Research
-          showed most of its higher return in broad indices comes from ranking inside today’s index list; in Nifty 100 the gain
-          was small and the drawdown deeper. Its proven benefit is consistency across start dates.</li>
+        <li><strong>What it does not fix:</strong> the same survivorship bias as every backtest here (section 13), unless a
+          constituent history is uploaded (section 2). Research showed most of its higher return in broad indices comes from
+          ranking inside today’s index list; in Nifty 100 the gain was small and the drawdown deeper. Its proven benefit is
+          consistency across start dates.</li>
       </ul>
     </Section>
 
@@ -295,8 +311,10 @@ export default function Rules({ params, defaults, indices, bench }) {
 
     <Section id="rules-limits" title="13. Known limitations">
       <ul>
-        <li><strong>Survivorship bias:</strong> today’s constituent list is used for every past month. Stocks that failed
-          and left the index are missing, which flatters the backtest. Treat results as an upper bound.</li>
+        <li><strong>Survivorship bias:</strong> by default today’s constituent list is used for every past month. Stocks that
+          failed and left the index are missing, and stocks that joined after a big rise are held before they joined, which
+          flatters the backtest. Treat results as an upper bound, or upload a constituent history (section 2) to remove
+          most of the bias.</li>
         <li>Yahoo data for small and microcap stocks can have gaps or bad prints. One-day spikes are removed; other errors
           are not.</li>
         <li>Volume rules use Yahoo’s daily share volume. If a split falls inside the comparison window and Yahoo has not

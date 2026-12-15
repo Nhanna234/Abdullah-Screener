@@ -54,6 +54,7 @@ def market_data(body, params):
     if index not in D.INDICES:
         raise ValueError("Select an index from the list.")
     market = D.market_of(index)
+    history = D.parse_history(body["history"], market) if body.get("history") else None
     if body.get("constituents"):
         upload = pd.read_csv(io.StringIO(body["constituents"].lstrip("\ufeff")))
         frame = D.parse_us_constituents(upload) if market == "US" else D.parse_constituents(upload)
@@ -61,6 +62,11 @@ def market_data(body, params):
     else:
         frame, source = constituents(index)
     symbols = sorted(frame["Symbol"].dropna().unique())
+    if history is not None:                      # point-in-time lists replace the current one
+        days = sorted(history)
+        symbols = sorted(set().union(*history.values()))
+        source = (f"Uploaded constituent history · {len(days)} effective dates "
+                  f"({days[0].date()} to {days[-1].date()})")
     if not symbols:
         raise ValueError("The selected universe has no stocks.")
     store = price_store()
@@ -73,13 +79,25 @@ def market_data(body, params):
     monthly = E.to_monthly(daily, pd.Timestamp(cutoff.date()))
     indicators = E.compute_indicators(monthly, params)
     months = list(indicators["C"].index)
+    if history is not None:
+        indicators["member"] = D.membership(history, months, indicators["C"].columns)
     if not months or (monthly["partial"] and len(months) < 2):
         raise ValueError("The selected universe has insufficient monthly data.")
     latest = months[-2] if monthly["partial"] else months[-1]
     names = frame.set_index("Symbol")["Company Name"].to_dict()
     industries = frame.set_index("Symbol")["Industry"].to_dict()
     notices = []
-    if count / len(symbols) < .9:
+    if history is not None:
+        priced = set(indicators["C"].columns[indicators["C"].notna().any()])
+        missing = [s for s in symbols if s not in priced]
+        notices.append(f"Point-in-time universe: each month uses the list with the latest effective date on or before "
+                       f"its month-end; months before {days[0].date()} use the first list. {len(symbols)} stocks appear "
+                       f"across the {len(days)} lists.")
+        if missing:
+            notices.append(f"{len(missing)} of them have no Yahoo Finance prices (often delisted or renamed), so they "
+                           f"can never be bought here: {', '.join(missing[:12])}{' …' if len(missing) > 12 else ''}. "
+                           f"Results therefore still flatter the strategy a little.")
+    elif count / len(symbols) < .9:
         notices.append(f"{count} of {len(symbols)} stocks have prices. Yahoo Finance may be throttling downloads.")
     return indicators, months, latest, names, industries, {
         "index": index, "source": source, "covered": count, "constituents": len(symbols),
@@ -261,7 +279,9 @@ def run(body):
     params.update(rk_rebalance=int(params["rk_rebalance"]), rk_buffer=int(params["rk_buffer"]))
     ind, months, latest, names, industries, meta = market_data(body, params)
     if body.get("mode") == "backtest":
-        meta["notices"].append("This backtest uses one constituent list across the entire period, which can introduce survivorship bias.")
+        if not body.get("history"):
+            meta["notices"].append("This backtest uses one constituent list across the entire period, which can introduce "
+                                   "survivorship bias. Upload a constituent history in Settings to use each month's actual members.")
         result = backtest(body, params, ind, months, latest, names, industries)
     else:
         result = screener(body, params, ind, months, latest, names, industries)

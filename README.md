@@ -51,8 +51,11 @@ Indices: Nifty 50, 100, 200, LargeMidcap 250, Smallcap 100, Smallcap 250, 500, M
   upload a CSV in Settings.
 - **Benchmarks** default to the Total Return Index (stock prices are dividend-adjusted), from niftyindices.com,
   with the price index or Yahoo as fallback; the source used is shown under the backtest KPIs.
-- **Survivorship bias.** Today's constituent list is used for every past month, which flatters the
-  backtest; the index benchmarks do not share this bias, so the gap to them is overstated.
+- **Survivorship bias.** By default today's constituent list is used for every past month, which flatters the
+  backtest; the index benchmarks do not share this bias, so the gap to them is overstated. Upload a **constituent
+  history** under Settings (same format as the Momentum Lab: one column per `YYYY-MM-DD` effective date, tickers
+  below) to use each month's actual members: signals and Ranked Book buys are limited to the list effective at
+  each month-end, and a Ranked Book holding that leaves the index is sold at the next quarterly rebalance.
 
 Rules output, not investment advice.
 

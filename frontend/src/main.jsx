@@ -108,6 +108,11 @@ function Settings({ close, params, setParams, draft, update }) {
       if (file) update({ constituents: await file.text(), csvName: file.name })
     }}/></label>
     {draft.csvName && <button type="button" className="link-button" onClick={() => update({ constituents: '', csvName: '' })}>Remove uploaded CSV</button>}
+    <label className="file"><Upload size={18}/><div><strong>{draft.historyName || 'Upload constituent history'}</strong><small>CSV with YYYY-MM-DD effective-date headers, tickers below; removes survivorship bias. Overrides the list above.</small></div><input type="file" accept=".csv,text/csv" onChange={async event => {
+      const file = event.target.files[0]
+      if (file) update({ history: await file.text(), historyName: file.name })
+    }}/></label>
+    {draft.historyName && <button type="button" className="link-button" onClick={() => update({ history: '', historyName: '' })}>Remove history upload</button>}
     <label className="check"><input type="checkbox" checked={!!draft.refresh} onChange={event => update({ refresh: event.target.checked })}/>Refresh prices on next run</label>
     <h3>Shared rules</h3><div className="setting-grid">
       {number('ema_span','EMA span (months)',3,36)}{number('min_dist_low','Min. above 12-month low (%)',0,500,5,100)}
@@ -445,6 +450,7 @@ function App() {
           </>}
           <button className="primary run" type="submit" disabled={!!busy || !config.latest}><Play size={15} fill="currentColor"/>{busy === mode ? 'Running…' : onScreener ? 'Run screener' : 'Run backtest'}</button>
           {draft.csvName && <div className="attached"><FileSpreadsheet size={15}/>{draft.csvName}</div>}
+          {draft.historyName && <div className="attached"><FileSpreadsheet size={15}/>Constituent history · {draft.historyName}</div>}
         </form>}
         {!!busy && !['export','chart'].includes(busy) && <div className="notice" role="status"><Activity size={17}/>Fetching market data and calculating results. The first load can take a few minutes.</div>}
         {error && <div className="notice error" role="alert">{error}</div>}
