@@ -19,11 +19,11 @@ const currencyOf = index => US_INDEXES.includes(index) ? '$' : '₹'
 let CUR = '₹'                                  // currency of the result on screen (set in App)
 const DEFAULTS = {
   ema_span: 12, min_ret: .05, min_cr: .8, min_dist_low: .3, low_lookback: 12,
-  slope_window: 6, flat_band: .03, a_ema_rise: .2, exit_ext: 1.7, min_history: 24,
-  min_turnover_cr: 1, slots: 10, min_alloc_frac: .2, cost: .004, cash_yield: .06,
+  slope_window: 12, flat_band: .1, a_ema_rise: .2, exit_ext: 1.7, min_history: 24,
+  min_turnover_cr: 1, slots: 10, min_alloc_frac: .2, cost: .01, cash_yield: .06,
   execution: 'next_open', capital: 1000000, setups: 'B', b_kmax: 4, b_low_lo: -.1,
   b_low_hi: .05, b_min_ret: .05, b_min_cr: .6, b_use_vol_dry: true,
-  b_vol_dry: .8, b_use_vol_exp: false, rk_buffer: 15, rk_rebalance: 3,
+  b_vol_dry: .8, b_use_vol_exp: false, rk_buffer: 25, rk_rebalance: 3, rk_force: true,
 }
 const BENCH_COLORS = { Strategy: '#107457', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
 const RANKED_COLORS = { 'Ranked book': '#107457', 'First come (current)': '#9b6bb3', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
@@ -420,7 +420,8 @@ function RankedBook({ report, params, setParams, rerun, busy }) {
   const s = rk.settings
   const col = name => Object.fromEntries((rk.metrics || []).map(row => [row.Metric, row[name]]))
   const m = col('Ranked book'), fc = col('First come (current)')
-  const changed = +params.rk_buffer !== s.requestedBuffer || +params.rk_rebalance !== s.rebalance
+  const changed = +params.rk_buffer !== s.requestedBuffer || +params.rk_rebalance !== s.rebalance ||
+    (s.force !== undefined && !!params.rk_force !== s.force)
   const put = (key, value) => setParams(old => ({ ...old, [key]: +value }))
   const rows = rk.holdings || []
   const stocks = rows.filter(row => row.Symbol !== 'CASH').length
@@ -436,19 +437,22 @@ function RankedBook({ report, params, setParams, rerun, busy }) {
   const [tableKey, title] = RANKED_TABS[section]
   return <>
     <div className="section-header"><div><h2>Ranked book</h2>
-      <p>{monthLabel(report.first)} – {monthLabel(report.last)} · {s.rebalanceName} · hold while ranked in the top {s.buffer}</p></div></div>
+      <p>{monthLabel(report.first)} – {monthLabel(report.last)} · {s.rebalanceName} · hold while ranked in the top {s.buffer}{s.force ? ' · mandatory 30% rebalance' : ''}</p></div></div>
     <div className="notice"><CircleHelp size={16}/><span>Same signals, exits, costs and position size as the first-come backtest. The difference:
       every stock whose buy signal is still alive (no month-end close below the EMA{params.exit_ext ? ` or above ${params.exit_ext}× EMA` : ''} since)
       is ranked by close ÷ 12-month low. At each rebalance, holdings ranked below the top {s.buffer} are sold and the best-ranked stocks fill
-      the free slots; slots freed by an exit are refilled every month. This makes results almost independent of the start month
+      the free slots; slots freed by an exit are refilled every month.{s.force ? ' With the mandatory 30% rebalance, if fewer than 30% of the slots are being sold at a rebalance, the worst-ranked holdings are also sold to make it 30%, and replaced from the top of the ranking.' : ''} This makes results almost independent of the start month
       (Research → “Making the strategy start-date-proof”).</span></div>
     <div className="ranked-controls">
       <Field label="Rebalance"><Select value={String(params.rk_rebalance ?? 3)} change={value => put('rk_rebalance', value)}>
         <option value="1">Monthly (every month-end)</option><option value="3">Quarterly (Jan, Apr, Jul, Oct)</option><option value="6">Half-yearly (Jan, Jul)</option></Select></Field>
-      <Field label="Hold while ranked in the top"><Select value={String(params.rk_buffer ?? 15)} change={value => put('rk_buffer', value)}>
+      <Field label="Hold while ranked in the top"><Select value={String(params.rk_buffer ?? 25)} change={value => put('rk_buffer', value)}>
         {[10, 12, 15, 20, 25, 30].map(n => <option key={n} value={n}>{n}</option>)}</Select></Field>
+      <Field label="Mandatory 30% rebalance"><Select value={params.rk_force === false ? 'off' : 'on'}
+        change={value => setParams(old => ({ ...old, rk_force: value === 'on' }))}>
+        <option value="on">On: replace at least 30% of slots</option><option value="off">Off</option></Select></Field>
       <button type="button" className="primary" disabled={!!busy || !changed} onClick={rerun}><Play size={15} fill="currentColor"/>{busy === 'backtest' ? 'Running…' : 'Recalculate'}</button>
-      <small>{changed ? 'Settings changed: recalculate to update this tab (the first-come results are recalculated too, unchanged).' : 'Default: quarterly, top 15 (the setting tested in Research).'}</small>
+      <small>{changed ? 'Settings changed: recalculate to update this tab (the first-come results are recalculated too, unchanged).' : 'Default: quarterly, top 25, mandatory 30% rebalance on.'}</small>
     </div>
     {s.buffer !== s.requestedBuffer && <div className="notice"><CircleHelp size={16}/>The hold buffer cannot be smaller than the number of slots, so top {s.buffer} was used.</div>}
     <div className="metrics">

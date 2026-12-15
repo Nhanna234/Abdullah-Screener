@@ -259,7 +259,7 @@ def ranked_report(params, ind, months, start, end, names, industries, curves, fi
     mine = set(res["holdings"]["Symbol"]) - {"CASH"}
     theirs = set(first_come_holdings["Symbol"]) - {"CASH"} if len(first_come_holdings) else set()
     return {
-        "settings": {"buffer": res["buffer"], "requestedBuffer": params["rk_buffer"],
+        "settings": {"buffer": res["buffer"], "requestedBuffer": params["rk_buffer"], "force": bool(params["rk_force"]),
                      "rebalance": params["rk_rebalance"], "rebalanceName": REBALANCE_NAMES[params["rk_rebalance"]]},
         "rebalanceNow": bool(res["rebalance_now"]), "nextRebalance": res["next_rebalance"],
         "common": len(mine & theirs), "held": len(mine),
@@ -278,7 +278,8 @@ def run(body):
         raise ValueError("Setup A EMA rise must be 20%, 25% or 30%.")
     if int(params["rk_rebalance"]) not in E.RK_REBALANCE_CHOICES or int(params["rk_buffer"]) not in E.RK_BUFFER_CHOICES:
         params.update(rk_rebalance=E.DEFAULTS["rk_rebalance"], rk_buffer=E.DEFAULTS["rk_buffer"])
-    params.update(rk_rebalance=int(params["rk_rebalance"]), rk_buffer=int(params["rk_buffer"]))
+    params.update(rk_rebalance=int(params["rk_rebalance"]), rk_buffer=int(params["rk_buffer"]),
+                  rk_force=params["rk_force"] not in (False, 0, "0", "false", "off", "Off", None))
     ind, months, latest, names, industries, meta = market_data(body, params)
     if body.get("mode") == "backtest":
         if not body.get("history"):

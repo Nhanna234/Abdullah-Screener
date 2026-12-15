@@ -104,10 +104,14 @@ means $10 million. Rules, settings and the Ranked book are the same as for NSE.
 The Backtest page has a **Portfolio rule** switch. **First come (current)** is the original backtest, unchanged.
 **Ranked book** runs the same signals through a ranked, rebalanced portfolio (`engine.run_ranked`): every stock whose
 buy signal is still alive (no month-end close below the EMA or above the extension limit since) is ranked by close ÷
-12-month low; at each rebalance (default quarterly: end of Jan, Apr, Jul, Oct) holdings ranked below the top 15 are
-sold, and free slots are refilled from the top of the ranking every month. It makes holdings and results nearly
-independent of the first signal month (see the Research page). Rebalance frequency and the hold buffer are set on the
-tab (`rk_rebalance`, `rk_buffer`).
+12-month low; at each rebalance (default quarterly: end of Jan, Apr, Jul, Oct) holdings ranked below the top 25 are
+sold, and with the **mandatory 30% rebalance** (default on) the worst-ranked remaining holdings are also sold until at
+least 30% of the slots are replaced. Free slots are refilled from the top of the ranking every month. It makes holdings
+and results nearly independent of the first signal month (see the Research page). Rebalance frequency, the hold buffer
+and the mandatory rebalance are set on the tab (`rk_rebalance`, `rk_buffer`, `rk_force`).
+
+Defaults changed on 15 Dec 2026: trading cost 1% per side (was 0.4%), Setup B's EMA must have risen at least 10% over
+12 months (was 3% over 6), hold buffer top 25 (was 15), mandatory 30% rebalance on (new).
 
 ## Research tab
 

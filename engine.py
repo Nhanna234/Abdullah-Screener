@@ -34,19 +34,22 @@ PORTFOLIO: `slots` equal slots; empty slots stay in cash (earning cash_yield) un
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 
 DEFAULTS = dict(
     ema_span=12, min_ret=0.05, min_cr=0.80, min_dist_low=0.30, low_lookback=12,
-    slope_window=6, flat_band=0.03, a_ema_rise=0.20, exit_ext=1.70,
+    slope_window=12, flat_band=0.10, a_ema_rise=0.20, exit_ext=1.70,
     min_history=24, min_turnover_cr=1.0,
-    slots=10, min_alloc_frac=0.20, cost=0.004, cash_yield=0.06,
+    slots=10, min_alloc_frac=0.20, cost=0.01, cash_yield=0.06,
     execution="next_open", capital=1_000_000.0,
     setups="B",
     b_kmax=4, b_low_lo=-0.10, b_low_hi=0.05, b_min_ret=0.05, b_min_cr=0.60,
     b_use_vol_dry=True, b_vol_dry=0.80, b_use_vol_exp=False,
-    rk_buffer=15, rk_rebalance=3,          # Ranked book (Backtest tab): hold buffer, rebalance every N months
+    rk_buffer=25, rk_rebalance=3,          # Ranked book (Backtest tab): hold buffer, rebalance every N months
+    rk_force=True,                         # Ranked book: replace at least 30% of the slots at every rebalance
 )
 FIELDS = ("Open", "High", "Low", "Close", "Volume")
 B_KMAX_LIMIT = 6                     # pullback lengths computed up to this; UI allows 1..6
@@ -55,6 +58,7 @@ TIER_ORDER = {"B · Pullback": 0, "A · Reclaim": 1, "B · Not rising": 2}
 A_EMA_RISE_CHOICES = (0.20, 0.25, 0.30)          # Setup A: allowed EMA-rise thresholds (Settings)
 RK_REBALANCE_CHOICES = (1, 3, 6)                  # Ranked book: monthly, quarterly, half-yearly
 RK_BUFFER_CHOICES = (10, 12, 15, 20, 25, 30)      # Ranked book: sell holdings ranked below this
+FORCE_SHARE = 0.30                                # Ranked book: minimum share of slots replaced at a rebalance
 
 
 # ════════════════════════════════════════════════════════════ monthly data
@@ -572,6 +576,16 @@ def simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names=None, i
                     sells.append((j, "Left the index (not ranked) at rebalance" if left else "Not ranked at rebalance"))
                 elif r >= buffer:
                     sells.append((j, f"Rank {r + 1} below top {buffer} at rebalance"))
+        if rebal and P.get("rk_force"):
+            # Mandatory 30%: if fewer than 30% of the slots are being sold, also sell the worst-ranked holdings
+            # to make it 30% - but only as many as there are new qualified stocks to replace them.
+            need = math.ceil(FORCE_SHARE * N - 1e-9) - len(sells)
+            gone = {j for j, _ in sells}
+            keep = sorted((j for j in hold if j not in gone), key=lambda j: -rank_of.get(j, 10 ** 9))
+            free_now = N - len(keep)
+            spare = sum(1 for j in order if j not in hold) - free_now
+            for j in keep[:max(0, min(need, spare))]:
+                sells.append((j, f"Mandatory 30% rebalance (rank {rank_of[j] + 1})"))
         sold = {j for j, _ in sells}
         free = N - (len(hold) - len(sold))
         buys = [(j, rank_of[j] + 1) for j in order if j not in hold][:max(free, 0)]

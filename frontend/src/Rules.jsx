@@ -7,7 +7,7 @@
 import React from 'react'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 
-const LOGIC_REVIEWED = '10 Dec 2026'
+const LOGIC_REVIEWED = '15 Dec 2026'
 
 const pct = v => v == null ? 'off' : `${+(v * 100).toFixed(2)}%`
 const signedPct = v => v == null ? 'off' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${+(Math.abs(v) * 100).toFixed(2)}%`
@@ -268,6 +268,17 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li><strong>Rebalance</strong> <V k="rk_rebalance" f={rebalName}/>: at that month-end close, holdings ranked below the top{' '}
           <V k="rk_buffer"/> are sold (“eliminate non-performers”). The rebalance months are fixed calendar months, the same for
           every start date. The buffer cannot be smaller than the number of slots; if it is, the number of slots is used.</li>
+        <li><strong>Mandatory 30% rebalance</strong> (option on the Ranked book tab, currently{' '}
+          <V k="rk_force" f={v => v === false ? 'off' : 'on'}/>): at each rebalance, if fewer than 30% of the slots (3 of 10;
+          rounded up for other slot counts) are being sold by the trend, extension and rank rules, the worst-ranked remaining
+          holdings are also sold to make it 30%. Example: two holdings exit, so one more — the worst-ranked of the rest — is
+          sold, and the three free slots are filled from the top of the ranking. If 30% or more are already being sold,
+          nothing extra is sold. A holding is only forced out if a qualified stock not already held is there to replace it,
+          so this rule never leaves a slot in cash. It applies to every holding that remains, even one ranked in the top 10.
+          The trade log shows these sells as “Mandatory 30% rebalance (rank n)”.</li>
+        <li><strong>No time limit on a signal:</strong> a stock stays qualified for as long as its trend holds, however old
+          its signal is. Research (10 Dec 2026) tested limiting this to signals from the last 6 or 12 months; both gave lower
+          returns, and the 6-month limit a much deeper drawdown.</li>
         <li><strong>Every month-end:</strong> the usual exits first (close below the EMA, or close ÷ EMA above {ext}; a stock
           whose data stops is sold at its last close). Then free slots are filled with the best-ranked qualified stocks not held
           (“load performers”). Stocks still in the top <V k="rk_buffer"/> are kept even if they are not in the top <V k="slots"/>,
