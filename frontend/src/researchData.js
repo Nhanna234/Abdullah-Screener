@@ -8,9 +8,47 @@
 // Numbers are copied from the study outputs; the full write-ups live in the Claude project
 // "Financial Research- Py" under research/.
 
-export const RESEARCH_UPDATED = '10 Dec 2026'
+export const RESEARCH_UPDATED = '15 Dec 2026'
 
 export const STUDIES = [
+  {
+    id: 'defaults-dec-15',
+    date: '15 Dec 2026',
+    title: 'What the 15 Dec default changes do: cost 1%, EMA rise 10% over 12 months, top 25, mandatory 30% rebalance',
+    summary: 'Each change was tested on its own and together, from all 56 start months (Jan-2022 to Aug-2026, valued at Nov-2026), Nifty Total Market with today’s constituent list, NSE prices with demergers adjusted. With the new option off and the old settings, the engine reproduces the earlier research exactly.',
+    items: [
+      {
+        q: 'How does each change affect the Ranked Book?',
+        a: 'Together they cut the median CAGR from 35.4% to 26.9% and deepen the median drawdown from −26.1% to −31.7%. The stricter EMA rule is the biggest drag; the top-25 buffer is the only change that helps on its own.',
+        tables: [{
+          caption: 'Ranked Book, 56 start months (CAGR for the 47 starts with 12+ months)',
+          columns: ['Settings', 'Setup B signals 2022–26', 'Median CAGR [range]', 'Max drawdown, median / worst', 'Orders a year', 'Investor pairs ≥ 90% same'],
+          rows: [
+            ['Old defaults', '444', '35.4% [11.0%, 51.1%]', '−26.1% / −27.1%', '44', '99.5%'],
+            ['Only EMA rise 10% over 12 months', '368', '29.7% [7.0%, 48.7%]', '−28.3% / −29.1%', '41', '99.5%'],
+            ['Only cost 1% per side', '444', '32.2% [8.6%, 47.4%]', '−26.9% / −28.1%', '44', '99.5%'],
+            ['Only top-25 buffer', '444', '37.3% [17.0%, 53.4%]', '−25.3% / −29.0%', '34', '96.5%'],
+            ['Only mandatory 30% rebalance', '444', '31.4% [9.7%, 49.6%]', '−26.0% / −26.8%', '47', '99.7%'],
+            ['New defaults (all four)', '368', '26.9% [−0.5%, 38.8%]', '−31.7% / −34.0%', '44', '98.0%'],
+            ['New defaults, 30% rule off', '368', '29.9% [5.7%, 47.6%]', '−31.1% / −33.9%', '30', '93.3%'],
+          ],
+        }],
+        points: [
+          'Cost 1% is a realism change, not a strategy change: it costs about 3 points a year at roughly 44 orders a year.',
+          'The 10%-over-12-months EMA rule cuts Setup B signals from 444 to 368 (17% fewer) and, on its own, costs about 6 points of CAGR with a drawdown 2 points deeper.',
+          'The mandatory 30% rule forces out holdings that are still ranked well (in the Oct-2026 rebalance, ranks 11, 15 and 16) to buy new ones. In this sample that cost about 3–4 points a year and did not reduce drawdowns.',
+          'The top-25 buffer lets winners run longer and trades less (34 orders a year instead of 44).',
+        ],
+      },
+      {
+        q: 'And First come?',
+        a: 'Only the cost and EMA changes apply to it (it has no rebalance). Median CAGR falls from 14.8% to 12.0%, the worst drawdown deepens from −39.8% to −42.3%, and it still depends heavily on the start month (31% of investor pairs hold ≥ 90% the same stocks).',
+        points: [
+          'All figures use today’s index list for past months, so they are flattered by survivorship bias. The differences between settings are more reliable than the levels; repeating this with an uploaded constituent history would confirm them.',
+        ],
+      },
+    ],
+  },
   {
     id: 'ranked-start-date',
     date: '10 Dec 2026',
