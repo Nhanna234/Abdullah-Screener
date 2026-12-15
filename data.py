@@ -49,7 +49,9 @@ INDEX_FILES = {
     "Nifty 500": "ind_nifty500list.csv",
     "Nifty Microcap 250": "ind_niftymicrocap250_list.csv",
     "Nifty Total Market": "ind_niftytotalmarket_list.csv",
+    "Nifty 1000": "ind_nifty1000_list.csv",
 }
+SNAPSHOT_DATES = {"ind_nifty1000_list.csv": "13 Dec 2026"}     # bundled NSE lists; the rest are 15 Nov 2026
 CONSTITUENT_SNAPSHOTS = Path(__file__).resolve().parent / "constituents"
 CONSTITUENT_MIRRORS = ["https://niftyindices.com/IndexConstituent/{f}",
                        "https://www.niftyindices.com/IndexConstituent/{f}",
@@ -151,7 +153,7 @@ def _download_list(fname: str) -> tuple[pd.DataFrame, str]:
     if snapshot.is_file():
         frame = parse_constituents(pd.read_csv(snapshot))
         if not frame.empty:
-            return frame, "NSE snapshot · 15 Nov 2026"
+            return frame, f"NSE snapshot · {SNAPSHOT_DATES.get(fname, '15 Nov 2026')}"
     raise RuntimeError("\n".join(errors))
 
 

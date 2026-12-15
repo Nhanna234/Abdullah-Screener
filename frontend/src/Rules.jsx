@@ -70,9 +70,12 @@ export default function Rules({ params, defaults, indices, bench }) {
       <ul>
         <li><strong>Indices:</strong> {(indices || []).join(', ')}.</li>
         <li><strong>Constituents:</strong> today’s NSE list, tried in this order: niftyindices.com (two addresses),
-          nsearchives.nseindia.com, then the bundled NSE snapshot downloaded on 15 Nov 2026. For Nifty Total Market, if all
+          nsearchives.nseindia.com, then the bundled NSE snapshot downloaded on 15 Nov 2026 (Nifty 1000: 13 Dec 2026). For Nifty Total Market, if all
           of those fail, the list is rebuilt from Nifty 500 + Nifty Microcap 250 (NSE’s own definition). A CSV uploaded in
           Settings replaces the list. Only EQ, BE and BZ series are kept. The source used is shown above the results.</li>
+        <li><strong>Nifty 1000:</strong> NSE’s top 1,000 stocks. 997 are kept (986 EQ, 11 BE; 3 REITs dropped). It covers
+          Nifty Total Market’s stocks plus about 250 smaller ones; those smaller stocks still have to pass the turnover
+          filter.</li>
         <li><strong>Prices:</strong> Yahoo Finance daily open, high, low, close and volume, adjusted for splits and
           dividends, from January 2003. Each stock is stored once and shared by every index.</li>
         <li><strong>Refresh:</strong> stored prices are refreshed after 5:00 pm IST on weekdays, or on the next run when

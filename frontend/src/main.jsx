@@ -13,7 +13,7 @@ import Research from './Research.jsx'
 import './style.css'
 
 const INDEXES = ['Nifty 50', 'Nifty 100', 'Nifty 200', 'Nifty LargeMidcap 250',
-  'Nifty Smallcap 100', 'Nifty Smallcap 250', 'Nifty 500', 'Nifty Microcap 250', 'Nifty Total Market', 'S&P 500', 'Nasdaq 100']
+  'Nifty Smallcap 100', 'Nifty Smallcap 250', 'Nifty 500', 'Nifty Microcap 250', 'Nifty Total Market', 'Nifty 1000', 'S&P 500', 'Nasdaq 100']
 const US_INDEXES = ['S&P 500', 'Nasdaq 100']
 const currencyOf = index => US_INDEXES.includes(index) ? '$' : '₹'
 let CUR = '₹'                                  // currency of the result on screen (set in App)
