@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, BookOpenText, CalendarDays, FlaskConical,
-  ChartNoAxesCombined, ChevronDown, CircleHelp, FileSpreadsheet, Filter, Layers3,
+  BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, FileSpreadsheet, Filter, Layers3,
   Menu, Play, ScanSearch, Settings2, ShieldCheck, Upload, X,
 } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -196,6 +196,153 @@ function Screener({ report, holdings, setHoldings, busy, scan, requestChart, dow
   </>
 }
 
+// ── Monthly portfolio: returns calendar, quarterly grid and what was held each month (as in the Momentum Lab)
+const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const shortMonth = value => value ? MONTH_NAMES[Number(value.slice(5, 7)) - 1] + '-' + value.slice(2, 4) : '—'
+const signedPct = value => Number.isFinite(value) ? (value > 0 ? '+' : '') + (value * 100).toFixed(1) + '%' : '—'
+const compound = values => values.reduce((acc, r) => Number.isFinite(r) ? acc * (1 + r) : acc, 1) - 1
+/** Month-on-month change of every series in the growth curve. */
+function monthlyReturns(growth) {
+  const out = []
+  for (let i = 1; i < growth.length; i++) {
+    const row = { Month: growth[i].Month }
+    for (const key of Object.keys(growth[i])) {
+      if (key === 'Month') continue
+      const before = growth[i - 1][key], after = growth[i][key]
+      row[key] = Number.isFinite(before) && Number.isFinite(after) && before !== 0 ? after / before - 1 : null
+    }
+    out.push(row)
+  }
+  return out
+}
+/** Background tint for a return cell, scaled against the largest move on screen. */
+function tint(value, peak) {
+  if (!Number.isFinite(value) || !peak) return undefined
+  const weight = Math.min(1, Math.abs(value) / peak)
+  const alpha = (0.07 + 0.3 * weight).toFixed(3)
+  return { background: value >= 0 ? `rgba(11,107,69,${alpha})` : `rgba(163,43,28,${alpha})` }
+}
+function MonthlyGrid({ rows, series, benchmark, picked, onPick }) {
+  const byMonth = Object.fromEntries(rows.map(r => [r.Month, r]))
+  const years = [...new Set(rows.map(r => r.Month.slice(0, 4)))]
+  const peak = Math.max(...rows.map(r => Math.abs(r[series] || 0)), 0.01)
+  return <div className="calendar">
+    <table>
+      <thead><tr><th>Year</th>
+        {MONTH_LETTERS.map((letter, i) => <th key={i} className="num">{letter}</th>)}
+        <th className="num">Year</th>{benchmark && <th className="num">{benchmark}</th>}</tr></thead>
+      <tbody>{years.map(year => {
+        const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`)
+        const present = months.filter(m => byMonth[m])
+        const total = compound(present.map(m => byMonth[m][series]))
+        return <tr key={year}>
+          <th>{year}{present.length < 12 && <span className="part">*</span>}</th>
+          {months.map(key => {
+            const row = byMonth[key]
+            if (!row) return <td key={key} className="num blank"/>
+            return <td key={key} className="num">
+              <button type="button" style={tint(row[series], peak)} className={'cell' + (picked === key ? ' picked' : '')}
+                onClick={() => onPick(key)} aria-label={`${shortMonth(key)} holdings`}>
+                {Number.isFinite(row[series]) ? (row[series] * 100).toFixed(1) : '—'}
+              </button></td>
+          })}
+          <td className="num"><strong className={total >= 0 ? 'up' : 'down'}>{signedPct(total)}</strong></td>
+          {benchmark && <td className="num bench">{signedPct(compound(present.map(m => byMonth[m][benchmark])))}</td>}
+        </tr>
+      })}</tbody>
+    </table>
+    <p className="calendar-note">Percent return each month, after costs. Click a month to see what was held. Years marked{' '}
+      <span className="part">*</span> are part-years.</p>
+  </div>
+}
+const QUARTERS = [['Q1', 'Jan-Mar'], ['Q2', 'Apr-Jun'], ['Q3', 'Jul-Sep'], ['Q4', 'Oct-Dec']]
+function QuarterlyGrid({ rows, series, benchmark }) {
+  const byMonth = Object.fromEntries(rows.map(r => [r.Month, r]))
+  const years = [...new Set(rows.map(r => r.Month.slice(0, 4)))]
+  const quarterRows = (year, q) => [0, 1, 2].map(m => byMonth[`${year}-${String(q * 3 + m + 1).padStart(2, '0')}`]).filter(Boolean)
+  // Scale the tint against the largest quarter on screen, not the largest month.
+  const peak = Math.max(...years.flatMap(year => QUARTERS.map((_, q) => {
+    const present = quarterRows(year, q)
+    return present.length ? Math.abs(compound(present.map(r => r[series]))) : 0
+  })), 0.01)
+  return <div className="calendar quarters">
+    <table>
+      <thead><tr><th>Year</th>
+        {QUARTERS.map(([q, span]) => <th key={q} className="num">{q}<small>{span}</small></th>)}
+        <th className="num">Year</th>{benchmark && <th className="num">{benchmark}</th>}</tr></thead>
+      <tbody>{years.map(year => {
+        const all = []
+        const cells = QUARTERS.map(([q], i) => {
+          const present = quarterRows(year, i)
+          if (!present.length) return <td key={q} className="num blank"/>
+          all.push(...present)
+          const value = compound(present.map(r => r[series]))
+          return <td key={q} className="num"><span className="cell" style={tint(value, peak)}>
+            {(value * 100).toFixed(1)}{present.length < 3 && <em>*</em>}</span></td>
+        })
+        const total = compound(all.map(r => r[series]))
+        return <tr key={year}><th>{year}</th>{cells}
+          <td className="num"><strong className={total >= 0 ? 'up' : 'down'}>{signedPct(total)}</strong></td>
+          {benchmark && <td className="num bench">{signedPct(compound(all.map(r => r[benchmark])))}</td>}</tr>
+      })}</tbody>
+    </table>
+    <p className="calendar-note">Calendar quarters, compounded from the months above. A quarter marked{' '}
+      <em className="part">*</em> is incomplete.</p>
+  </div>
+}
+function MonthHoldings({ month: key, rows, slots, months, onPick }) {
+  const held = [...rows].sort((a, b) => (b.Weight || 0) - (a.Weight || 0))
+  const invested = held.reduce((sum, r) => sum + (r.Weight || 0), 0)
+  const widest = Math.max(...held.map(r => r.Weight || 0), 0.01)
+  const at = months.indexOf(key)
+  const previous = months[at - 1], next = months[at + 1]
+  return <section className="panel holdings-month">
+    <div className="panel-head">
+      <div><h2>Held through {shortMonth(key)}</h2>
+        <p>{held.length} of {slots} slots, {pct(Math.max(1 - invested, 0))} in cash. Positions were set at the{' '}
+          {shortMonth(previous || key)} close and traded at the next open.</p></div>
+      <div className="stepper">
+        <button type="button" disabled={!previous} onClick={() => onPick(previous)} aria-label="Previous month"><ChevronLeft size={16}/></button>
+        <button type="button" disabled={!next} onClick={() => onPick(next)} aria-label="Next month"><ChevronRight size={16}/></button>
+      </div>
+    </div>
+    {held.length ? <table className="held">
+      <thead><tr><th>Stock</th><th>Weight at month-end</th><th className="num">Return in month</th></tr></thead>
+      <tbody>{held.map(row => <tr key={row.Symbol}>
+        <td><strong>{row.Symbol}</strong>{row.Industry && <small>{row.Industry}</small>}</td>
+        <td><div className="weight"><span style={{ width: `${(row.Weight / widest) * 100}%` }}/></div><em>{pct(row.Weight)}</em></td>
+        <td className={'num ' + (row.Return >= 0 ? 'up' : 'down')}>{signedPct(row.Return)}</td>
+      </tr>)}</tbody>
+    </table> : <div className="empty"><BriefcaseBusiness size={24}/><span>Nothing held in this month</span></div>}
+  </section>
+}
+const BENCH_NAMES = ['Nifty 50', 'Nifty 500', 'S&P 500', 'Nasdaq 100']
+function MonthlyResults({ growth, monthly, held, slots, series }) {
+  const rows = monthlyReturns(growth || [])
+  const months = rows.map(r => r.Month)
+  const [picked, setPicked] = useState(null)
+  const current = picked && months.includes(picked) ? picked : months[months.length - 1]
+  const benchmark = BENCH_NAMES.find(name => rows[0] && name in rows[0])
+  if (!rows.length) return <Panel title="Monthly portfolio"><Table rows={monthly}/></Panel>
+  if (!held) return <Panel title="Monthly portfolio"><div className="empty">This result came from an older app version. Run the backtest again to see the monthly holdings.</div></Panel>
+  return <div className="monthly-split">
+    <div className="monthly-left">
+      <section className="panel">
+        <div className="panel-head"><div><h2>Monthly returns</h2>
+          <p>Every month of the backtest, with the calendar-year total beside it.</p></div></div>
+        <MonthlyGrid rows={rows} series={series} benchmark={benchmark} picked={current} onPick={setPicked}/>
+      </section>
+      <section className="panel">
+        <div className="panel-head"><div><h2>Quarterly returns</h2><p>The same months grouped into calendar quarters</p></div></div>
+        <QuarterlyGrid rows={rows} series={series} benchmark={benchmark}/>
+      </section>
+      <details className="panel details"><summary>Monthly values</summary><Table rows={monthly}/></details>
+    </div>
+    <MonthHoldings month={current} rows={held.filter(r => r.Month === current)} slots={slots} months={months} onPick={setPicked}/>
+  </div>
+}
+
 const REPORT_TABS = {
   Performance: ['metrics', 'Performance vs benchmarks'],
   Holdings: ['holdings', 'Present holdings'],
@@ -241,11 +388,13 @@ function Backtest({ report, download, exporting, params, setParams, rerun, busy 
     </Panel>
     <div className="analysis"><div className="analysis-nav" aria-label="Backtest report">{Object.keys(REPORT_TABS).map(label =>
       <button type="button" key={label} className={section === label ? 'active' : ''} aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}</div>
+      {section === 'Monthly' ? <MonthlyResults growth={report.growth} monthly={report.monthly} held={report.held}
+        slots={params.slots} series="Strategy"/> :
       <Panel title={title} hint={section === 'Holdings' && report.holdings ? holdingsHint(report) : undefined}>
         {section === 'Holdings' && !report.holdings
           ? <div className="empty">Holdings were not included in this result, which means the app server is still running an older version. Run the backtest again; if this message stays, reboot the app from your Streamlit Community Cloud dashboard.</div>
           : <Table rows={report[tableKey]}/>}
-      </Panel>
+      </Panel>}
     </div>
     <details className="panel details"><summary>Trade statistics</summary><Table rows={report.tradeMetrics}/></details>
     <details className="panel details"><summary>Benchmark sources</summary><Table rows={Object.entries(report.sources).map(([Benchmark,Source])=>({Benchmark,Source}))}/></details>
@@ -313,7 +462,8 @@ function RankedBook({ report, params, setParams, rerun, busy }) {
     </Panel>
     <div className="analysis"><div className="analysis-nav" aria-label="Ranked book report">{Object.keys(RANKED_TABS).map(label =>
       <button type="button" key={label} className={section === label ? 'active' : ''} aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}</div>
-      <Panel title={title} hint={hints[section]}><Table rows={rk[tableKey]}/></Panel>
+      {section === 'Monthly' ? <MonthlyResults growth={rk.growth} monthly={rk.monthly} held={rk.held} slots={params.slots}
+        series="Ranked book"/> : <Panel title={title} hint={hints[section]}><Table rows={rk[tableKey]}/></Panel>}
     </div>
     <details className="panel details"><summary>Trade statistics (Ranked book)</summary><Table rows={rk.tradeMetrics}/></details>
   </>

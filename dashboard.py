@@ -226,6 +226,7 @@ def backtest(body, params, ind, months, latest, names, industries):
         "rolling": dated_rows(curves.pct_change(12, fill_method=None).dropna(how="all")),
         "monthly": dated_rows(monthly), "annual": records(returns), "metrics": records(metrics),
         "trades": records(res["trades"]), "allSignals": records(res["allsig"]),
+        "held": records(E.monthly_holdings(ind, res["trades"], vals, params, industries)),
         "holdings": records(res["holdings"]),
         "allocation": records(res["snap"]), "funnel": dated_rows(res["funnel"]),
         "tradeMetrics": records(pd.Series(E.trade_stats(res["trades"]), name="Value").rename_axis("Metric").reset_index()),
@@ -266,6 +267,7 @@ def ranked_report(params, ind, months, start, end, names, industries, curves, fi
         "metrics": records(metrics), "monthly": dated_rows(monthly),
         "holdings": records(res["holdings"]), "ranking": records(res["ranking"]),
         "trades": records(res["trades"]), "rebalances": records(res["log"]),
+        "held": records(E.monthly_holdings(ind, res["trades"], vals, params, industries)),
         "tradeMetrics": records(pd.Series(E.trade_stats(res["trades"]), name="Value").rename_axis("Metric").reset_index()),
     }
 

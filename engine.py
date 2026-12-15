@@ -651,6 +651,35 @@ def simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names=None, i
             "buffer": buffer, "rebalance_now": rebal, "next_rebalance": str(nxt)}
 
 
+def monthly_holdings(ind, trades: pd.DataFrame, vals: pd.DataFrame, P: dict, inds=None) -> pd.DataFrame:
+    """What was held through each month (Momentum Lab style): one row per stock and month with its
+    weight at that month-end and its return during the month. A trade decided at a month-end close is
+    filled at the next open, so it is held from the following month through the month of its exit
+    decision. Works for both portfolio rules (entry month = 'Entry month', else 'Signal month')."""
+    inds = inds or {}
+    cols = ["Month", "Symbol", "Industry", "Weight", "Return"]
+    if trades is None or not len(trades):
+        return pd.DataFrame(columns=cols)
+    Cff = ind["C"].ffill()
+    value = vals["Value"].copy()
+    value.index = pd.PeriodIndex(value.index, freq="M")
+    first, last = value.index[0], value.index[-1]
+    entry_col = "Entry month" if "Entry month" in trades.columns else "Signal month"
+    rows = []
+    for t in trades.to_dict("records"):
+        sym, entry = t["Symbol"], pd.Period(t[entry_col], "M")
+        out = last if t["Exit month"] == "open" else pd.Period(t["Exit month"], "M")
+        qty = t["Invested"] * (1 - P["cost"]) / t["Entry price"]
+        m = max(entry + 1, first + 1)
+        while m <= out:
+            start = t["Entry price"] if m == entry + 1 else Cff.at[m - 1, sym]
+            end = Cff.at[m, sym]
+            rows.append({"Month": str(m), "Symbol": sym, "Industry": inds.get(sym, ""),
+                         "Weight": qty * end / value.at[m], "Return": end / start - 1})
+            m += 1
+    return pd.DataFrame(rows, columns=cols).sort_values(["Month", "Weight"], ascending=[True, False])
+
+
 def run_ranked(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dict:
     sig, tier, _ = compute_signals(ind, P)
     res = simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names, inds)

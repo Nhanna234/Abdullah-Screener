@@ -218,3 +218,48 @@ footer{color:#64776d;display:flex;justify-content:space-between;gap:12px;font-si
 .ranked-controls .field{min-width:220px}
 .ranked-controls .primary{height:38px;display:inline-flex;align-items:center;gap:7px;padding:0 14px}
 .ranked-controls small{font-size:12px;color:var(--muted);flex:1 1 220px;padding-bottom:9px}
+
+/* ---- Monthly portfolio: returns calendar, quarterly grid and the month's holdings (as in the Momentum Lab) ---- */
+.monthly-split{--ink:#18352b;--ink-mid:#64766e;--ink-soft:#9aaba3;--rule:#dce6df;--rule-soft:#edf2ee;
+  display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:14px;align-items:start}
+.monthly-left{display:flex;flex-direction:column;gap:14px;min-width:0}
+.monthly-split .panel{margin:0}
+.monthly-split .panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.monthly-split .panel-head h2{font:600 15px var(--heading)}
+.monthly-split .panel-head p{font-size:12px;color:var(--ink-mid);margin-top:4px;line-height:1.45}
+.monthly-split .up{color:#0b6b45}.monthly-split .down{color:#a32b1c}
+.calendar{overflow-x:auto}
+.calendar table{border-collapse:separate;border-spacing:2px;width:100%;margin:-2px}
+.calendar th{font:500 10.5px "DM Sans",sans-serif;color:var(--ink-mid);padding:0 0 4px;text-align:left}
+.calendar thead th.num,.calendar td.num{text-align:center}
+.calendar tbody th{font:600 12px "DM Sans",sans-serif;color:var(--ink);text-align:left;padding-right:6px;white-space:nowrap}
+.calendar td{padding:0}
+.calendar .cell{width:100%;border:1px solid transparent;border-radius:3px;background:none;
+  font:500 11px "DM Sans",sans-serif;color:var(--ink);padding:6px 2px;font-variant-numeric:tabular-nums}
+.calendar .cell:hover{border-color:var(--ink)}
+.calendar .cell.picked{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.calendar td.blank{background:repeating-linear-gradient(135deg,transparent,transparent 4px,var(--rule-soft) 4px,var(--rule-soft) 5px)}
+.calendar td strong,.calendar td.bench{font:600 11.5px "DM Sans",sans-serif;padding:0 4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.calendar td.bench{color:var(--ink-mid);font-weight:500}
+.calendar-note{font-size:11.5px;color:var(--ink-mid);margin-top:10px;line-height:1.5}
+.calendar .part,.calendar-note em.part{font-style:normal;color:var(--ink-soft)}
+.calendar.quarters thead th small{display:block;font:400 9px "DM Sans",sans-serif;color:var(--ink-soft);margin-top:1px}
+.calendar.quarters .cell{display:block;padding:7px 2px;border:1px solid transparent;border-radius:3px;
+  font:500 11.5px "DM Sans",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.calendar.quarters .cell em{font-style:normal;color:var(--ink-soft);margin-left:1px}
+.stepper{display:flex;gap:4px;flex-shrink:0}
+.stepper button{width:28px;height:28px;display:grid;place-items:center;background:none;border:1px solid var(--rule);border-radius:6px;color:var(--ink)}
+.stepper button:hover:not(:disabled){border-color:var(--ink)}
+.stepper button:disabled{opacity:.35;cursor:not-allowed}
+table.held{width:100%;border-collapse:collapse;font-size:12.5px}
+table.held th{text-align:left;font:500 10.5px "DM Sans",sans-serif;color:var(--ink-mid);padding-bottom:6px;border-bottom:1px solid var(--ink)}
+table.held th.num,table.held td.num{text-align:right}
+table.held td{padding:7px 8px 7px 0;border-bottom:1px solid var(--rule-soft);vertical-align:middle}
+table.held td:last-child{padding-right:0}
+table.held td strong{display:block;font:600 12.5px "DM Sans",sans-serif;color:var(--ink)}
+table.held td small{display:block;font-size:10.5px;color:var(--ink-mid);margin-top:1px}
+table.held td.num{font:600 12px "DM Sans",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.weight{display:inline-block;width:88px;height:7px;background:var(--rule-soft);border-radius:2px;overflow:hidden;vertical-align:middle;margin-right:8px}
+.weight span{display:block;height:100%;background:#0b7658}
+table.held em{font:500 11.5px "DM Sans",sans-serif;font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
+@media (max-width:1100px){.monthly-split{grid-template-columns:1fr}.weight{width:64px}}

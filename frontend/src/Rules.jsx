@@ -246,7 +246,10 @@ export default function Rules({ params, defaults, indices, bench }) {
           profit-take level (EMA × {ext}). A position whose exit fired at the final month-end shows
           “Exit at next open”. Set the final valuation month to the latest completed month to see what the strategy holds
           now.</li>
-        <li><strong>Report tabs:</strong> Monthly (portfolio value, cash, holdings, return, share invested), Annual
+        <li><strong>Report tabs:</strong> Monthly (a calendar of monthly returns with each year’s total and the Nifty 50’s,
+          the same months by quarter, and “Held through” a month: the stocks held that month with their month-end weight
+          and return in the month — click a month or use the arrows; the table of portfolio value, cash, holdings, return
+          and share invested is under “Monthly values”), Annual
           (strategy’s calendar-year returns; the first year runs from the start month), Trades, All signals, Allocation
           (holdings count and new entries each month) and Funnel (stocks passing each rule each month).</li>
       </ul>
