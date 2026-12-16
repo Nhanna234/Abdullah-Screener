@@ -8,9 +8,86 @@
 // Numbers are copied from the study outputs; the full write-ups live in the Claude project
 // "Financial Research- Py" under research/.
 
-export const RESEARCH_UPDATED = '15 Dec 2026'
+export const RESEARCH_UPDATED = '16 Dec 2026'
 
 export const STUDIES = [
+  {
+    id: 'ranking-recency-distance-cr',
+    date: '16 Dec 2026',
+    title: 'Ranking the Ranked Book: signal recency, distance from the EMA and a 70% closing range',
+    summary: 'Can choosing stocks by more than Close ÷ 12-month low do better? Tested: preferring recent signals, buying only within 20% of the 12-month EMA, and requiring a closing range above 70% — alone and combined. Ranked Book, Nifty Total Market (today’s list), app defaults of 15 Dec (cost 1%, EMA 10%/12 months, top 25, mandatory 30% rebalance), NSE prices with demergers adjusted. Main period Jan-2022 → Nov-2026, plus all 56 start months as a robustness check. The research copy of the engine reproduces the app exactly.',
+    items: [
+      {
+        q: 'Did the proposed combination improve the strategy?',
+        a: 'No — it was clearly worse. The three combined versions earned 11–18% a year from Jan-2022, against 29.2% for the current ranking, and 3–14% at the median across start months, against 26.9%. The “within 20% of the EMA” rule causes most of the damage.',
+        tables: [{
+          caption: 'Ranked Book variants. Jan-2022 → Nov-2026 single run, and across 56 start months (CAGR for the 47 starts with 12+ months)',
+          columns: ['Variant', 'CAGR from Jan-22', 'Max DD from Jan-22', 'Sharpe', 'Win rate', 'Median CAGR, 56 starts', 'Worst DD, 56 starts', 'Pairs ≥ 90% same'],
+          rows: [
+            ['Current: Close ÷ 12M low', '29.2%', '−33.0%', '1.08', '46%', '26.9%', '−34.0%', '98%'],
+            ['Recency first, then score', '22.3%', '−32.4%', '0.92', '48%', '18.8%', '−35.2%', '95%'],
+            ['Score 50% + recency 50%', '31.7%', '−37.6%', '1.11', '48%', '25.0%', '−39.3%', '98%'],
+            ['Score 75% + recency 25%', '39.1%', '−29.2%', '1.34', '47%', '30.5%', '−36.1%', '96%'],
+            ['Buy only signals ≤ 3 months old', '31.5%', '−35.8%', '1.16', '45%', '30.2%', '−39.9%', '85%'],
+            ['Buy only if close ≤ 20% above EMA', '17.7%', '−34.6%', '0.76', '34%', '14.3%', '−37.1%', '89%'],
+            ['Buy only if close ≤ 30% above EMA', '29.4%', '−30.9%', '1.15', '41%', '25.9%', '−36.5%', '94%'],
+            ['Signal rule: closing range ≥ 70% (B6)', '29.4%', '−34.1%', '1.09', '46%', '27.0%', '−35.8%', '98%'],
+            ['Buy only if the month’s closing range ≥ 70%', '25.6%', '−33.7%', '1.05', '47%', '17.8%', '−34.5%', '90%'],
+            ['Combined A: 50/50 + ≤ 20% + signal CR ≥ 70%', '18.0%', '−33.5%', '0.79', '39%', '14.0%', '−40.9%', '95%'],
+            ['Combined B: 50/50 + ≤ 20% + month CR ≥ 70%', '10.8%', '−38.0%', '0.60', '41%', '2.9%', '−38.3%', '93%'],
+            ['Combined C: recency first + ≤ 20% + signal CR ≥ 70%', '16.8%', '−32.4%', '0.78', '47%', '13.2%', '−41.4%', '98%'],
+          ],
+          note: 'Recency = months since the stock’s latest Setup B signal. Composite rankings average the percentile rank of Close ÷ 12M low and of recency. Filters apply to buying only; holdings are still ranked by the chosen ranking for the top-25 and 30% rules.',
+        }],
+        image: { src: './research/11_ranking_variants.png', alt: 'Median CAGR across 56 start months and CAGR from Jan-2022 for each ranking variant' },
+      },
+      {
+        q: 'Should recent signals be preferred?',
+        a: 'The evidence says the opposite: the older the signal when the stock is bought, the better the trade. Over 485 pooled trades, signals 7+ months old won 58% of the time (median +8%) against 44% (median −2%) for signals from the same month. A stock still above its EMA months after its signal has already proven its trend.',
+        points: [
+          '“Score 75% + recency 25%” looked best in the main run (39.1% vs 29.2%), but the effect is not stable. With the old defaults it lowers the median CAGR (35.4% → 29.4%); with the 30% rule off, 80/20 is worse than no recency at all; in Nifty 100 — the universe least affected by survivorship bias — no recency weight improves returns (16.2% with score only; 13.2–16.2% with recency).',
+          'Neighbouring weights jump around (90/10 adds 0.6 points, 80/20 adds 3.2, 50/50 loses 1.9). An edge that flips sign with small changes is most likely noise from one sample period, so it should not be adopted.',
+          '“Buy only signals ≤ 3 months old” raised the median CAGR a little but broke the Ranked Book’s main benefit: only 85% of investor pairs hold the same stocks (below the 90% target), and the worst drawdown deepened to −39.9%.',
+        ],
+        tables: [{
+          caption: 'Median CAGR across 56 start months by weight on recency',
+          columns: ['Setting', 'Score only', '90/10', '80/20', '75/25', '70/30', '60/40', '50/50'],
+          rows: [
+            ['Total Market, current defaults', '26.9%', '27.5%', '30.1%', '30.5%', '29.2%', '31.3%', '25.0%'],
+            ['Total Market, old defaults', '35.4%', '35.2%', '32.2%', '29.4%', '36.8%', '29.7%', '25.7%'],
+            ['Total Market, 30% rule off', '29.9%', '32.0%', '26.0%', '32.0%', '28.8%', '29.0%', '28.2%'],
+            ['Nifty 500, current defaults', '22.7%', '22.7%', '27.4%', '28.7%', '28.4%', '26.7%', '31.8%'],
+            ['Nifty 100, current defaults', '16.2%', '16.2%', '15.9%', '15.5%', '14.1%', '13.7%', '13.2%'],
+          ],
+        }],
+        image: { src: './research/13_recency_weight_sensitivity.png', alt: 'Median CAGR against the weight on signal recency for five settings' },
+      },
+      {
+        q: 'Is “buy only within 20% of the 12-month EMA” a good rule?',
+        a: 'No — it is the most harmful of the ideas. A stock close to its EMA is close to its exit (a month-end close below the EMA): 39% of the trades bought within 10% of the EMA were stopped out within three months, against 1% of those bought more than 50% above it. Cutting buys to within 20% lowered the median CAGR from 26.9% to 14.3%.',
+        points: [
+          'For a fresh signal the rule hardly matters, because Setup B already requires the month’s low near the EMA. It bites on the older qualified stocks, which are usually far above their EMA because they kept rising — exactly the stocks that did best.',
+          'The 1.7× EMA limit already stops buying of over-stretched stocks. A 30% limit was about neutral (25.9% median); 20% was clearly harmful.',
+        ],
+        image: { src: './research/12_trades_by_age_and_distance.png', alt: 'Win rate and share stopped out within three months, by signal age and by distance above the EMA' },
+      },
+      {
+        q: 'Does a closing range above 70% help?',
+        a: 'As part of the signal (rule B6 raised from 60% to 70%) it is roughly neutral: median CAGR 27.0% vs 26.9%, because 89% of Setup B signals already close in the top 30% of their range. As a requirement on the buying month’s own candle it is harmful (median 17.8%): it skips strong stocks in ordinary months and leaves more money in cash.',
+        points: [
+          'Across settings the 70% signal rule moves results by a few points either way (old defaults 35.1% vs 35.4%, 30% rule off 27.5% vs 29.9%, Nifty 500 29.3% vs 22.7%, Nifty 100 16.6% vs 16.2%). Not worth changing.',
+        ],
+      },
+      {
+        q: 'What should change?',
+        a: 'Nothing: keep ranking by Close ÷ 12-month low alone. None of the three ideas improves the strategy reliably, and together they cut returns by half or more.',
+        points: [
+          'All figures use today’s index list for past months, so their levels are flattered by survivorship bias; comparisons between variants are more reliable than the levels. Repeating this with an uploaded constituent history would be the definitive test.',
+          'Jan-2022 to Nov-2026 contains one large sell-off (Sep-2024 to Feb-2025); conclusions rest on that period. Month-end data only.',
+        ],
+      },
+    ],
+  },
   {
     id: 'defaults-dec-15',
     date: '15 Dec 2026',
