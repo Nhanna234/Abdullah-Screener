@@ -8,6 +8,7 @@ import streamlit.components.v1 as components
 import dashboard as backend
 import data
 import engine
+import lender_filter
 
 
 def reload_changed_modules():
@@ -18,7 +19,7 @@ def reload_changed_modules():
     modification time changed is reloaded, and everything after it in the chain too.
     """
     changed = False
-    for module in (data, engine, backend):          # dependency order
+    for module in (data, engine, lender_filter, backend):          # dependency order
         mtime = Path(module.__file__).stat().st_mtime
         if changed or getattr(module, "__loaded_mtime__", mtime) != mtime:
             importlib.reload(module)

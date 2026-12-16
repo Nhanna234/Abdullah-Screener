@@ -90,6 +90,15 @@ different candles in the price pane. **Horizontal level** takes one click.
 annotations, and Escape cancels a tool. Drawings are temporary for the current
 ticker and timeframe.
 
+## Lending companies
+
+On by default (Settings → Lending companies): banks, NBFCs, housing finance companies and financial institutions are
+left out of every screen and backtest, using `lender_filter.py` — the same file as the Abu Abdullah app (NSE's
+basic industry, cached 30 days, with name and Nifty NBFC index rules when NSE does not answer). Insurers, AMCs,
+brokers, exchanges and holding companies stay in. Optional: leave out all financial companies; always/never-exclude
+symbol lists (remembered in the browser). For US indices the GICS sub-industry decides (banks, consumer finance,
+mortgage finance). Each run shows the list of companies left out with the reason.
+
 ## US indices (S&P 500, Nasdaq 100)
 
 The index list also offers **S&P 500** and **Nasdaq 100**. Lists come from Wikipedia-derived CSVs on GitHub

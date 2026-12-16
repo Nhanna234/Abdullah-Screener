@@ -12,6 +12,7 @@ import streamlit as st
 
 import data as D
 import engine as E
+import lender_filter as L
 
 
 def records(frame):
@@ -49,6 +50,98 @@ def dashboard_config():
     return {"indices": list(D.INDICES), "usIndices": list(D.US_INDEX_SOURCES), "latest": str(latest), "params": E.DEFAULTS}
 
 
+# --- Lending companies (rules in lender_filter.py, the same file as the Abu Abdullah app) ---
+@st.cache_resource(max_entries=1)
+def _basic_industry_cache(code_version):
+    return L.BasicIndustryCache(os.path.join(tempfile.gettempdir(), "ema_basic_industry.json"))
+
+
+def basic_industry_cache():
+    """Rebuilt when lender_filter.py changes; the saved NSE classifications on disk are reused."""
+    return _basic_industry_cache(os.path.getmtime(L.__file__))
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def nbfc_index():
+    """NSE's Nifty NBFC index (fallback rule). Empty if it cannot be loaded."""
+    try:
+        return set(D._download_list("ind_niftyNBFC_list.csv")[0]["Symbol"])
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+# S&P 500 / Nasdaq-100 lists carry GICS sub-industries. Only these count as lending; asset managers and custody
+# banks, investment banks and brokers, exchanges, insurers and payment companies stay in (as for NSE stocks).
+US_GICS_LENDING = {"diversified banks", "regional banks", "consumer finance", "commercial & residential mortgage finance",
+                   "thrifts & mortgage finance", "mortgage reits"}
+US_DEFINITION = ("Lending means the stock list’s GICS sub-industry is Diversified Banks, Regional Banks, Consumer Finance, "
+                 "Commercial & Residential Mortgage Finance or Mortgage REITs. Asset managers and custody banks, investment "
+                 "banks and brokers, exchanges, insurers and payment companies stay in. The Nasdaq-100 has no such companies.")
+
+
+def us_filter_label(sector, sub):
+    """Text passed to lender_filter.classify_us: the GICS sub-industry when it is a lending one, else the sector
+    only, so that labels such as 'Asset Management & Custody Banks' are not read as banks."""
+    sub = (sub or "").strip()
+    if sub:
+        return sub if sub.lower() in US_GICS_LENDING else (sector or "")
+    return sector or ""
+
+
+@st.cache_data(show_spinner=False)
+def reference_names(market):
+    """Company name and sector from the bundled lists, for stocks the selected list does not describe
+    (for example past members in an uploaded constituent history)."""
+    names, sectors = {}, {}
+    files = (["sp500_constituents.csv", "nasdaq100_constituents.csv"] if market == "US"
+             else ["ind_niftytotalmarket_list.csv", "ind_nifty1000_list.csv"])
+    for f in files:
+        try:
+            raw = pd.read_csv(D.CONSTITUENT_SNAPSHOTS / f)
+            frame = D.parse_us_constituents(raw) if market == "US" else D.parse_constituents(raw)
+        except Exception:  # noqa: BLE001
+            continue
+        for row in frame.to_dict("records"):
+            names.setdefault(row["Symbol"], row.get("Company Name", ""))
+            sector = row.get("Industry", "")
+            if market == "US":
+                sector = us_filter_label(sector, row.get("Sub-Industry"))
+            sectors.setdefault(row["Symbol"], sector)
+    return names, sectors
+
+
+def lender_check(symbols, frame, market, body):
+    """Which stocks are lending companies (or all financials), as in the Abu Abdullah app."""
+    if body.get("excludeLenders") is False:
+        return {"on": False}
+    ref_names, ref_sectors = reference_names(market)
+    own_names = frame.set_index("Symbol")["Company Name"].to_dict() if "Company Name" in frame else {}
+    own = frame.set_index("Symbol")["Industry"].to_dict() if "Industry" in frame else {}
+    if market == "US" and "Sub-Industry" in frame:
+        sub = frame.set_index("Symbol")["Sub-Industry"].to_dict()
+        own = {s: us_filter_label(v, sub.get(s)) for s, v in own.items()}
+    names = {s: own_names.get(s) or ref_names.get(s, "") for s in symbols}
+    sectors = {}
+    for s in symbols:
+        mine = own.get(s) or ""
+        sectors[s] = mine if mine and mine != "N/A" else ref_sectors.get(s, "")
+        if not L.is_financial_sector(sectors[s]) and L.is_financial_sector(ref_sectors.get(s)):
+            sectors[s] = ref_sectors[s]
+    if market == "US":
+        result = L.classify_us(list(symbols), names, sectors, body.get("alwaysExclude"), body.get("neverExclude"))
+        result["definition"] = US_DEFINITION
+    else:
+        result = L.classify(list(symbols), names, sectors, basic_industry_cache(), nbfc_index(),
+                            body.get("alwaysExclude"), body.get("neverExclude"))
+        result["allFinancials"] = bool(body.get("excludeFinancials"))
+        if result["allFinancials"]:
+            moved = [r for r in result["kept"] if r["source"] != "your never-exclude list"]
+            result["excluded"] = sorted(result["excluded"] + [{**r, "source": "all financial companies left out"}
+                                                              for r in moved], key=lambda r: r["symbol"])
+            result["kept"] = [r for r in result["kept"] if r["source"] == "your never-exclude list"]
+    return {"on": True, **result}
+
+
 def market_data(body, params):
     index = body.get("index")
     if index not in D.INDICES:
@@ -67,6 +160,10 @@ def market_data(body, params):
         symbols = sorted(set().union(*history.values()))
         source = (f"Uploaded constituent history · {len(days)} effective dates "
                   f"({days[0].date()} to {days[-1].date()})")
+    lenders = lender_check(symbols, frame, market, body)
+    if lenders["on"]:
+        drop = {r["symbol"] for r in lenders["excluded"]}
+        symbols = [s for s in symbols if s not in drop]
     if not symbols:
         raise ValueError("The selected universe has no stocks.")
     store = price_store()
@@ -102,7 +199,7 @@ def market_data(body, params):
     return indicators, months, latest, names, industries, {
         "index": index, "source": source, "covered": count, "constituents": len(symbols),
         "asOf": str(monthly["last_day"].date()), "notices": notices, "spikes": removed,
-        "market": market, "currency": D.currency_of(market),
+        "market": market, "currency": D.currency_of(market), "lenders": lenders,
     }
 
 

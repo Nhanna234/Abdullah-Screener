@@ -263,3 +263,20 @@ table.held td.num{font:600 12px "DM Sans",sans-serif;font-variant-numeric:tabula
 .weight span{display:block;height:100%;background:#0b7658}
 table.held em{font:500 11.5px "DM Sans",sans-serif;font-style:normal;color:var(--ink);font-variant-numeric:tabular-nums}
 @media (max-width:1100px){.monthly-split{grid-template-columns:1fr}.weight{width:64px}}
+
+/* ---- Lending companies (as in the Abu Abdullah app) ---- */
+.lender-control{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.lender-hint{font-size:11px;color:#567367}
+.lender-note summary{font-size:13px}
+.lender-def{font-size:12px;color:#4d6a5e;margin:10px 0;line-height:1.5}
+.lender-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.lender-cols>div{min-width:0}
+.lender-cols h4{font-size:12px;margin-bottom:6px;color:#18352b}
+.lender-scroll{max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+.lender-scroll table{width:100%;border-collapse:collapse;font-size:12px}
+.lender-scroll th{position:sticky;top:0;background:#f4f8f5;text-align:left;padding:6px 8px;font-weight:600;color:#4d6a5e}
+.lender-scroll td{padding:6px 8px;border-top:1px solid #edf2ee;vertical-align:top}
+.lender-scroll td strong{display:block}.lender-scroll td small{display:block;color:#6b8378;font-size:11px}
+.lender-scroll td.src-rule{color:#9a5b12}
+.lender-none{font-size:12px;color:#6b8378}
+@media (max-width:900px){.lender-cols{grid-template-columns:1fr}}

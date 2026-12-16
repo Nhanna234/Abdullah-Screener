@@ -93,6 +93,67 @@ function Plot({ rows, palette, tick = num, bars = false }) {
   </>
 }
 
+// ── Lending companies (same rules and wording as the Abu Abdullah app) ──
+const LENDER_KEY = 'ema-lender-overrides'
+function loadLenderLists() {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(LENDER_KEY) || '{}')
+    return { alwaysExclude: v.alwaysExclude || '', neverExclude: v.neverExclude || '' }
+  } catch { return { alwaysExclude: '', neverExclude: '' } }
+}
+function saveLenderLists(v) {
+  try { window.localStorage.setItem(LENDER_KEY, JSON.stringify(v)) } catch { /* lists still apply to this session */ }
+}
+function LenderControl({ draft, update }) {
+  const setList = (key, value) => {
+    update({ [key]: value })
+    saveLenderLists({ alwaysExclude: key === 'alwaysExclude' ? value : draft.alwaysExclude || '',
+      neverExclude: key === 'neverExclude' ? value : draft.neverExclude || '' })
+  }
+  return <div className="lender-control">
+    <label className="check"><input type="checkbox" checked={draft.excludeLenders !== false}
+      onChange={event => update({ excludeLenders: event.target.checked })}/>Exclude lending companies (banks, NBFCs, housing finance, financial institutions)</label>
+    {draft.excludeLenders !== false && <label className="check"><input type="checkbox" checked={!!draft.excludeFinancials}
+      onChange={event => update({ excludeFinancials: event.target.checked })}/>and all other financial companies (NSE indices)</label>}
+    <div className="setting-grid">
+      <Field label="Always exclude (symbols)"><input type="text" placeholder="e.g. BAJAJFINSV, JIOFIN" value={draft.alwaysExclude || ''}
+        onChange={event => setList('alwaysExclude', event.target.value)}/></Field>
+      <Field label="Never exclude (symbols)"><input type="text" placeholder="a company you know does not lend" value={draft.neverExclude || ''}
+        onChange={event => setList('neverExclude', event.target.value)}/></Field>
+    </div>
+    <small className="lender-hint">Separate symbols with commas. Your lists are remembered in this browser.</small>
+  </div>
+}
+function LenderTable({ rows }) {
+  if (!rows.length) return <p className="lender-none">None.</p>
+  return <div className="lender-scroll"><table>
+    <thead><tr><th>Stock</th><th>Classified as</th><th>Source</th></tr></thead>
+    <tbody>{rows.map(r => <tr key={r.symbol}>
+      <td><strong>{r.symbol}</strong><small>{r.name}</small></td><td>{r.label}</td>
+      <td className={r.source.startsWith('rule') ? 'src-rule' : ''}>{r.source}</td></tr>)}</tbody>
+  </table></div>
+}
+function LenderNote({ lenders }) {
+  if (!lenders) return null
+  if (!lenders.on) return <div className="notice"><CircleHelp size={16}/>Lending companies are included in this run.</div>
+  const ex = lenders.excluded || [], kept = lenders.kept || [], byRule = lenders.byRule || 0
+  const status = lenders.market === 'US' ? 'using the industry in the stock list'
+    : lenders.nseStatus === 'ok' ? 'using NSE’s industry classification'
+    : lenders.nseStatus === 'partial' ? `NSE’s classification for most; ${byRule} decided by name rules because NSE did not answer for them`
+    : `NSE did not answer, so all ${byRule} were decided by name rules; check the list`
+  return <details className="panel details lender-note">
+    <summary>{ex.length} {lenders.allFinancials ? 'financial' : 'lending'} {ex.length === 1 ? 'company' : 'companies'} left out
+      {lenders.allFinancials ? ' (lenders and all other financial companies)' : ''}, {status}</summary>
+    <p className="lender-def">{lenders.definition || (lenders.allFinancials
+      ? 'Every company in NSE’s Financial Services sector is left out: banks, NBFCs, housing finance, insurers, fund houses, brokers, exchanges, depositories and holding companies. Your always-exclude list removes any other stock you name.'
+      : 'Lending means NSE’s basic industry is a bank (public, private, small finance, payment or foreign), an NBFC, a housing finance company or a financial institution. Insurers, fund houses, brokers, exchanges, depositories and holding companies stay in.')}</p>
+    <div className="lender-cols">
+      <div><h4>Left out ({ex.length})</h4><LenderTable rows={ex}/></div>
+      <div><h4>{lenders.market === 'US' || lenders.allFinancials ? 'Kept by your never-exclude list' : 'Other financial companies kept'} ({kept.length})</h4><LenderTable rows={kept}/></div>
+    </div>
+  </details>
+}
+
 function Settings({ close, params, setParams, draft, update }) {
   const cur = currencyOf(draft.index)
   const put = (key, value) => setParams(old => ({ ...old, [key]: value }))
@@ -114,6 +175,8 @@ function Settings({ close, params, setParams, draft, update }) {
     }}/></label>
     {draft.historyName && <button type="button" className="link-button" onClick={() => update({ history: '', historyName: '' })}>Remove history upload</button>}
     <label className="check"><input type="checkbox" checked={!!draft.refresh} onChange={event => update({ refresh: event.target.checked })}/>Refresh prices on next run</label>
+    <h3>Lending companies</h3>
+    <LenderControl draft={draft} update={update}/>
     <h3>Shared rules</h3><div className="setting-grid">
       {number('ema_span','EMA span (months)',3,36)}{number('min_dist_low','Min. above 12-month low (%)',0,500,5,100)}
       {number('min_history','Min. history (months)',12,120)}{number('min_turnover_cr',cur === '$' ? 'Min. daily turnover ($ crore = $10M)' : 'Min. daily turnover (₹ crore)',0,100,.5)}
@@ -476,7 +539,8 @@ function RankedBook({ report, params, setParams, rerun, busy }) {
 function App() {
   const [mode, setMode] = useState('screener')
   const [config, setConfig] = useState({ indices: INDEXES, latest: '' })
-  const [draft, setDraft] = useState({ index: 'Nifty Total Market', signal: '', first: '2025-01', last: '', bench: 'TRI' })
+  const [draft, setDraft] = useState(() => ({ index: 'Nifty Total Market', signal: '', first: '2025-01', last: '', bench: 'TRI',
+    excludeLenders: true, excludeFinancials: false, ...loadLenderLists() }))
   const [params, setParams] = useState(DEFAULTS)
   const [holdings, setHoldings] = useState('')
   const [settings, setSettings] = useState(false)
@@ -610,6 +674,7 @@ function App() {
         {error && <div className="notice error" role="alert">{error}</div>}
         {report && <div className="report-meta"><Filter size={15}/><strong>{report.index}</strong><span>{report.covered} / {report.constituents} stocks covered</span><span>Prices to {report.asOf}</span><span>{report.source.startsWith('http') ? (report.market === 'US' ? 'Constituent list (Wikipedia, via GitHub)' : 'NSE constituent list') : report.source}</span></div>}
         {report?.notices.map(message => <div key={message} className="notice"><CircleHelp size={16}/>{message}</div>)}
+        {report && <LenderNote lenders={report.lenders}/>}
         {onResearch
           ? <Research/>
           : onRules

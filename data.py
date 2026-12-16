@@ -52,7 +52,7 @@ INDEX_FILES = {
     "Nifty Total Market": "ind_niftytotalmarket_list.csv",
     "Nifty 1000": "ind_nifty1000_list.csv",
 }
-SNAPSHOT_DATES = {"ind_nifty1000_list.csv": "13 Dec 2026"}     # bundled NSE lists; the rest are 15 Nov 2026
+SNAPSHOT_DATES = {"ind_nifty1000_list.csv": "13 Dec 2026", "ind_niftyNBFC_list.csv": "16 Dec 2026"}     # bundled NSE lists; the rest are 15 Nov 2026
 CONSTITUENT_SNAPSHOTS = Path(__file__).resolve().parent / "constituents"
 CONSTITUENT_MIRRORS = ["https://niftyindices.com/IndexConstituent/{f}",
                        "https://www.niftyindices.com/IndexConstituent/{f}",
@@ -208,10 +208,12 @@ def parse_us_constituents(df: pd.DataFrame) -> pd.DataFrame:
     if sym is None:
         raise ValueError(f"No 'Symbol' or 'Ticker' column (columns: {list(df.columns)})")
     name, sector = pick("Security", "Company", "Company Name", "Name"), pick("GICS Sector", "GICS_Sector", "Sector", "Industry")
+    sub = pick("GICS Sub-Industry", "GICS_Sub_Industry", "Sub-Industry", "Subsector")
     out = pd.DataFrame({
         "Symbol": df[sym].astype(str).str.strip().str.upper().str.replace(".", "-", regex=False),
         "Company Name": df[name].astype(str).str.strip() if name else "",
         "Industry": df[sector].astype(str).str.strip() if sector else "",
+        "Sub-Industry": df[sub].astype(str).str.strip() if sub else "",
     })
     out = out[out["Symbol"].str.fullmatch(r"[A-Z0-9-]{1,12}")]
     return out.drop_duplicates("Symbol").reset_index(drop=True)

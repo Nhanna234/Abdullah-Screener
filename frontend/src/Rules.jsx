@@ -73,6 +73,17 @@ export default function Rules({ params, defaults, indices, bench }) {
           nsearchives.nseindia.com, then the bundled NSE snapshot downloaded on 15 Nov 2026 (Nifty 1000: 13 Dec 2026). For Nifty Total Market, if all
           of those fail, the list is rebuilt from Nifty 500 + Nifty Microcap 250 (NSE’s own definition). A CSV uploaded in
           Settings replaces the list. Only EQ, BE and BZ series are kept. The source used is shown above the results.</li>
+        <li><strong>Lending companies</strong> (Settings → Lending companies, on by default; the same rules and file as the
+          Abu Abdullah app): stocks whose core business is lending are left out of the screener and both backtests before
+          prices are loaded. A stock counts as a lender when NSE’s “Basic Industry” is Public Sector Bank, Private Sector
+          Bank, Other Bank (small finance, payment, foreign), NBFC, Housing Finance Company or Financial Institution. It is
+          read from NSE only for Financial Services stocks and kept for 30 days. If NSE does not answer, rules decide: NSE’s
+          Nifty NBFC index, “Bank” or housing-finance or lending words in the company name, and known government lenders
+          (PFC, REC, IRFC, IREDA, HUDCO, IFCI). Insurers, fund houses, brokers, exchanges, depositories and holding companies
+          stay in. Options: also leave out every other financial company; an “always exclude” and a “never exclude” list of
+          symbols, which override both. US indices: lenders are the GICS sub-industries Diversified Banks, Regional Banks,
+          Consumer Finance, mortgage finance and Mortgage REITs; asset managers and custody banks, investment banks and
+          brokers, exchanges, insurers and payment companies stay in. Every run lists what was left out and why.</li>
         <li><strong>Constituent history (point-in-time universe):</strong> a CSV uploaded under Settings → “Upload
           constituent history”, in the same format as the Momentum Lab: one column per effective date with a YYYY-MM-DD
           header, tickers below. It replaces both the index list and any uploaded list. Each month uses the list with the
