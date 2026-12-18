@@ -464,6 +464,34 @@ function Backtest({ report, download, exporting, params, setParams, rerun, busy 
   </>
 }
 
+// CSV of the Ranked book's qualified stocks: the latest month-end, or every month-end of the backtest.
+const QUALIFIED_COLUMNS = ['Month', 'Rebalance', 'Rank', 'Symbol', 'Company', 'Industry', 'Setup', 'Latest signal', 'Close',
+  '12M EMA', 'Close/EMA', 'Above 12M low %', 'Held', 'In index', 'Action']
+function qualifiedCsv(rows, names, month) {
+  const cell = value => {
+    if (value === null || value === undefined || (typeof value === 'number' && !Number.isFinite(value))) return ''
+    const text = String(value)
+    return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
+  }
+  const round = (value, places) => Number.isFinite(value) ? +value.toFixed(places) : null
+  const out = rows.map(row => ({
+    ...row, Month: row.Month ?? month,
+    Company: row.Company ?? names?.[row.Symbol]?.[0] ?? '', Industry: row.Industry ?? names?.[row.Symbol]?.[1] ?? '',
+    Close: round(row.Close, 2), '12M EMA': round(row['12M EMA'], 2), 'Close/EMA': round(row['Close/EMA'], 3),
+    'Above 12M low %': round(row['Above 12M low'] * 100, 1),
+  }))
+  const columns = QUALIFIED_COLUMNS.filter(name => out.some(row => name in row))
+  return [columns.join(','), ...out.map(row => columns.map(name => cell(row[name])).join(','))].join('\r\n')
+}
+function saveCsv(text, name) {
+  const url = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 const RULE_TABS = ['First come (current)', 'Ranked book']
 const RANKED_TABS = {
   Holdings: ['holdings', 'Present holdings'],
@@ -498,6 +526,16 @@ function RankedBook({ report, params, setParams, rerun, busy }) {
     Rebalances: 'What the rule sold and bought at each month-end. Rebalance months are the same for every start date.',
   }
   const [tableKey, title] = RANKED_TABS[section]
+  const fileTag = `${report.index} ${report.first} to ${report.last}`
+  const csvActions = section === 'Ranked list' && <div className="panel-actions csv-actions">
+    <button type="button" className="secondary-button" disabled={!(rk.ranking || []).length}
+      onClick={() => saveCsv(qualifiedCsv(rk.ranking, rk.qualifiedNames, report.last), `Ranked book qualified ${report.index} ${report.last}.csv`)}
+      title={`Download the qualified stocks at the end of ${monthLabel(report.last)} as a CSV file`}><ArrowDownToLine size={16}/>CSV · this month</button>
+    <button type="button" className="secondary-button" disabled={!(rk.qualified || []).length}
+      onClick={() => saveCsv(qualifiedCsv(rk.qualified, rk.qualifiedNames), `Ranked book qualified ${fileTag} all months.csv`)}
+      title="Download the qualified list at every month-end of the backtest (one row per stock per month) as a CSV file">
+      <ArrowDownToLine size={16}/>CSV · all months</button>
+  </div>
   return <>
     <div className="section-header"><div><h2>Ranked book</h2>
       <p>{monthLabel(report.first)} – {monthLabel(report.last)} · {s.rebalanceName} · hold while ranked in the top {s.buffer}{s.force ? ' · mandatory 30% rebalance' : ''}</p></div></div>
@@ -530,7 +568,7 @@ function RankedBook({ report, params, setParams, rerun, busy }) {
     <div className="analysis"><div className="analysis-nav" aria-label="Ranked book report">{Object.keys(RANKED_TABS).map(label =>
       <button type="button" key={label} className={section === label ? 'active' : ''} aria-pressed={section === label} onClick={() => setSection(label)}>{label}</button>)}</div>
       {section === 'Monthly' ? <MonthlyResults growth={rk.growth} monthly={rk.monthly} held={rk.held} slots={params.slots}
-        series="Ranked book"/> : <Panel title={title} hint={hints[section]}><Table rows={rk[tableKey]}/></Panel>}
+        series="Ranked book"/> : <Panel title={title} hint={hints[section]} action={csvActions || undefined}><Table rows={rk[tableKey]}/></Panel>}
     </div>
     <details className="panel details"><summary>Trade statistics (Ranked book)</summary><Table rows={rk.tradeMetrics}/></details>
   </>

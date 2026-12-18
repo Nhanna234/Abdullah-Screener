@@ -300,7 +300,8 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li><strong>Final month:</strong> decisions taken at the final valuation month’s close are shown, not traded. Holdings
           marks a position “Exit at next open” with the reason; the <strong>Ranked list</strong> tab shows every qualified
           stock with its action at the next open: Sell, Buy (a free slot), Hold or Watch. Run to the latest completed month to
-          use it as the live trade list.</li>
+          use it as the live trade list. Its two CSV buttons download this list, or the qualified list at every month-end of
+          the backtest (one row per stock per month, with rank, Held and the action taken at the next open).</li>
         <li><strong>Tabs:</strong> Holdings (with rank now and entry month), Ranked list, Performance (Ranked book against
           first come and the benchmarks), Rebalances (sold and bought each month-end, with reasons),
           Trades and Monthly. The Rebalance and Hold settings are on the tab; press Recalculate after changing them. Export

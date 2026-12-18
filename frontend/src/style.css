@@ -280,3 +280,5 @@ table.held em{font:500 11.5px "DM Sans",sans-serif;font-style:normal;color:var(-
 .lender-scroll td.src-rule{color:#9a5b12}
 .lender-none{font-size:12px;color:#6b8378}
 @media (max-width:900px){.lender-cols{grid-template-columns:1fr}}
+.csv-actions{flex-shrink:0;flex-wrap:nowrap}
+@media(max-width:650px){.csv-actions{flex-wrap:wrap;justify-content:flex-start}}

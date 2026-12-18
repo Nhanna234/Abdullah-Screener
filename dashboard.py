@@ -362,7 +362,9 @@ def ranked_report(params, ind, months, start, end, names, industries, curves, fi
         "common": len(mine & theirs), "held": len(mine),
         "growth": dated_rows(lines), "drawdown": dated_rows(lines / lines.cummax() - 1),
         "metrics": records(metrics), "monthly": dated_rows(monthly),
-        "holdings": records(res["holdings"]), "ranking": records(res["ranking"]),
+        "holdings": records(res["holdings"]), "ranking": records(res["ranking"]), "qualified": records(res["qualified"]),
+        "qualifiedNames": {sym: [names.get(sym, ""), industries.get(sym, "")]
+                           for sym in (res["qualified"]["Symbol"].unique() if len(res["qualified"]) else [])},
         "trades": records(res["trades"]), "rebalances": records(res["log"]),
         "held": records(E.monthly_holdings(ind, res["trades"], vals, params, industries)),
         "tradeMetrics": records(pd.Series(E.trade_stats(res["trades"]), name="Value").rename_axis("Metric").reset_index()),
