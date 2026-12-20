@@ -22,7 +22,7 @@ const DEFAULTS = {
   slope_window: 12, flat_band: .1, a_ema_rise: .2, exit_ext: 1.7, min_history: 24,
   min_turnover_cr: 1, slots: 10, min_alloc_frac: .2, cost: .01, cash_yield: .06,
   execution: 'next_open', capital: 1000000, setups: 'B', b_kmax: 4, b_low_lo: -.1,
-  b_low_hi: .05, b_min_ret: .05, b_min_cr: .6, b_use_vol_dry: true,
+  b_low_hi: .05, b_min_ret: .05, b_min_cr: .6, b_use_vol_dry: false,
   b_vol_dry: .8, b_use_vol_exp: false, rk_buffer: 25, rk_rebalance: 3, rk_force: true,
 }
 const BENCH_COLORS = { Strategy: '#107457', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }

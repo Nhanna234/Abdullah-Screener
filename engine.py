@@ -16,7 +16,7 @@ SETUP B - PULLBACK REVERSAL in an uptrend, at month-end t (all must hold)
                     (k = number of pullback candles between the high and the signal month)
   B2. Above EMA   : every close from the high month to t-1 is >= EMA
   B3. EMA rising  : slope = EMA[t-1] / EMA[t-1-w] - 1 >= +band  (measured before the signal candle)
-  B4. Volume dry-up (switch): average daily volume of the k pullback months
+  B4. Volume dry-up (switch, off by default): average daily volume of the k pullback months
                     <= b_vol_dry x average daily volume of the 12 months ending at the high month
   B5. Volume expansion (switch, off by default): signal-month average daily volume
                     >= pullback average
@@ -47,7 +47,7 @@ DEFAULTS = dict(
     execution="next_open", capital=1_000_000.0,
     setups="B",
     b_kmax=4, b_low_lo=-0.10, b_low_hi=0.05, b_min_ret=0.05, b_min_cr=0.60,
-    b_use_vol_dry=True, b_vol_dry=0.80, b_use_vol_exp=False,
+    b_use_vol_dry=False, b_vol_dry=0.80, b_use_vol_exp=False,
     rk_buffer=25, rk_rebalance=3,          # Ranked book (Backtest tab): hold buffer, rebalance every N months
     rk_force=True,                         # Ranked book: replace at least 30% of the slots at every rebalance
 )
