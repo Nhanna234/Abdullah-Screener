@@ -108,15 +108,6 @@ symbols (`AAPL@US`), and count as final after 5 pm New York time. Benchmarks are
 Yahoo (`^SP500TR`/`^XNDX`, or `^GSPC`/`^NDX` for price). Amounts are shown in $; the turnover filter's "crore"
 means $10 million. Rules, settings and the Ranked book are the same as for NSE.
 
-## First come + rotation (Backtest page)
-
-A third **Portfolio rule** (`engine.run_rotation`, `simulate(..., rotate=True)`): First come every month, plus a
-quarterly rotation at the closes of March, June, September and December. Holdings held for more than 3 months are
-ranked by close ÷ 12-month low and the weakest — at most 30% of the slots (3 of 10) — are sold at the next open and
-replaced by that month's strongest new signals. A stock is only rotated out when a new signal is available to replace
-it; normal exits (close below the EMA, extension above the limit) still apply every month, including during a new
-entrant's first 3 months. First come's own results are unchanged.
-
 ## Ranked book (Backtest page)
 
 The Backtest page has a **Portfolio rule** switch. **First come (current)** is the original backtest, unchanged.

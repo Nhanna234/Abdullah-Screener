@@ -333,43 +333,7 @@ def backtest(body, params, ind, months, latest, names, industries):
         out["ranked"] = ranked_report(params, ind, months, start, end, names, industries, curves, res["holdings"])
     except Exception as error:
         out["ranked"] = {"error": str(error)}
-    try:                                    # nor must the First come + rotation tab
-        out["rotation"] = rotation_report(params, ind, months, start, end, names, industries, curves, res["holdings"])
-    except Exception as error:
-        out["rotation"] = {"error": str(error)}
     return out
-
-
-def rotation_report(params, ind, months, start, end, names, industries, curves, first_come_holdings):
-    """First come + quarterly rotation, laid out like the first-come report (its own line is 'Strategy')."""
-    res = E.run_rotation(ind, params, months, months.index(start), months.index(end), names, industries)
-    vals = res["vals"]
-    lines = pd.DataFrame({"Strategy": vals["Value"] / vals["Value"].iloc[0] * 100,
-                          "First come (current)": curves["Strategy"]})
-    for name in curves:
-        if name != "Strategy":
-            lines[name] = curves[name]
-    stats = pd.DataFrame({name: E.perf_stats(lines[name], params["cash_yield"]) for name in lines})
-    relative = pd.DataFrame({name: E.relative_stats(lines["Strategy"], lines[name]) for name in lines if name != "Strategy"})
-    metrics = pd.concat([stats, relative]).rename_axis("Metric").reset_index()
-    monthly = vals.assign(Return=vals.Value.pct_change(), Exposure=1 - vals.Cash / vals.Value)
-    annual = vals.Value.groupby(vals.index.year).last().pct_change()
-    annual.iloc[0] = vals.Value.groupby(vals.index.year).last().iloc[0] / vals.Value.iloc[0] - 1
-    trades = res["trades"]
-    rotated = int(trades["Exit reason"].astype(str).str.startswith("Quarterly rotation").sum()) if len(trades) else 0
-    mine = set(res["holdings"]["Symbol"]) - {"CASH"}
-    theirs = set(first_come_holdings["Symbol"]) - {"CASH"} if len(first_come_holdings) else set()
-    return {
-        "growth": dated_rows(lines), "drawdown": dated_rows(lines / lines.cummax() - 1),
-        "rolling": dated_rows(lines.pct_change(12, fill_method=None).dropna(how="all")),
-        "monthly": dated_rows(monthly), "annual": records(annual.rename("Return").rename_axis("Year").reset_index()),
-        "metrics": records(metrics), "trades": records(trades), "holdings": records(res["holdings"]),
-        "held": records(E.monthly_holdings(ind, trades, vals, params, industries)),
-        "allocation": records(res["snap"]),
-        "tradeMetrics": records(pd.Series(E.trade_stats(trades), name="Value").rename_axis("Metric").reset_index()),
-        "rotated": rotated, "rotationNow": bool(res["rotation_now"]), "nextRotation": res["next_rotation"],
-        "common": len(mine & theirs), "held_count": len(mine),
-    }
 
 
 REBALANCE_NAMES = {1: "Monthly (every month-end)", 3: "Quarterly (Jan, Apr, Jul, Oct)", 6: "Half-yearly (Jan, Jul)"}
@@ -457,10 +421,4 @@ def export_report(body):
                               "Ranked list": "ranking", "Ranked trades": "trades",
                               "Ranked rebalances": "rebalances", "Ranked monthly": "monthly"}.items():
                 pd.DataFrame(ranked.get(key) or []).to_excel(writer, sheet_name=name, index=False)
-        rotation = data.get("rotation") or {}
-        if rotation and not rotation.get("error"):
-            for name, key in {"Rotation performance": "metrics", "Rotation holdings": "holdings",
-                              "Rotation trades": "trades", "Rotation allocation": "allocation",
-                              "Rotation monthly": "monthly", "Rotation annual": "annual"}.items():
-                pd.DataFrame(rotation.get(key) or []).to_excel(writer, sheet_name=name, index=False)
     return {"xlsx": base64.b64encode(output.getvalue()).decode("ascii")}

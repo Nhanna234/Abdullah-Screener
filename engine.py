@@ -309,20 +309,7 @@ def trade_outcome(ind: dict, sym: str, t_idx: int, P: dict, last_idx: int):
     return entry_px, None, C[last_idx], "Open"
 
 
-ROTATE_SHARE = 0.30          # first come + rotation: share of the slots rotated out each quarter
-ROTATE_MIN_AGE = 4           # months held (after the entry month-end) before a stock can be rotated out
-
-
-def rotation_month(month) -> bool:
-    """First come + rotation rebalances at the end of Mar, Jun, Sep and Dec."""
-    return month.month % 3 == 0
-
-
-def simulate(ind, sig, tier, months, start_idx, end_idx, P, names=None, inds=None, rotate=False):
-    """First come. With rotate=True ('First come + rotation'), at the end of Mar, Jun, Sep and Dec the
-    weakest holdings by close / 12-month low that have been held for more than 3 months (up to 30% of the
-    slots) are sold at the next open and replaced by that month's strongest new signals. A stock is only
-    rotated out if a new signal is available to take its place; normal exits still apply every month."""
+def simulate(ind, sig, tier, months, start_idx, end_idx, P, names=None, inds=None):
     names, inds = names or {}, inds or {}
     C_ff = ind["C"].ffill()
     syms = list(ind["C"].columns)
@@ -349,24 +336,11 @@ def simulate(ind, sig, tier, months, start_idx, end_idx, P, names=None, inds=Non
                            "Invested": h["invested"], "Return": proceeds / h["invested"] - 1,
                            "P&L": proceeds - h["invested"], "Status": "Closed"})
         free = P["slots"] - len(holdings)
-        rotated = []
-        if rotate and rotation_month(t):
-            fresh = sum(1 for j in np.where(sig_v[i])[0] if syms[j] not in holdings and not np.isnan(ext_v[i, j]))
-            for s, h, why in rotation_picks(holdings, i, ind, score_v, ext_v, P, fresh - max(free, 0)):
-                holdings.pop(s)
-                proceeds = h["qty"] * ext_v[i, h["col"]] * (1 - cost)
-                cash += proceeds
-                trades.append({**h["info"], "Exit month": str(t), "Exit price": ext_v[i, h["col"]],
-                               "Exit reason": why, "Months held": i - h["sig_idx"],
-                               "Invested": h["invested"], "Return": proceeds / h["invested"] - 1,
-                               "P&L": proceeds - h["invested"], "Status": "Closed"})
-                rotated.append(s)
-            free = P["slots"] - len(holdings)
         cand = []
         if free > 0:
             for j in np.where(sig_v[i])[0]:
                 s = syms[j]
-                if s in holdings or s in rotated or np.isnan(ext_v[i, j]):
+                if s in holdings or np.isnan(ext_v[i, j]):
                     continue
                 cand.append((tier_v[i, j], -score_v[i, j], s, j))
             cand.sort()
@@ -390,49 +364,20 @@ def simulate(ind, sig, tier, months, start_idx, end_idx, P, names=None, inds=Non
                                "sig_idx": i, "exit_idx": x_idx, "exit_px": x_px, "reason": reason,
                                "info": info}
                 cash -= alloc
-        row = {"Month": str(t), "Slots used": len(holdings), "New entries": ", ".join(c[2] for c in cand)}
-        if rotate:
-            row = {"Month": str(t), "Rotation": "Yes" if rotation_month(t) else "", **row,
-                   "Rotated out": ", ".join(rotated)}
-        snap.append(row)
+        snap.append({"Month": str(t), "Slots used": len(holdings),
+                     "New entries": ", ".join(c[2] for c in cand)})
 
     last = months[end_idx]
-    pending_rot = {}
-    if rotate and rotation_month(last):     # the decision at the final close: which holdings rotate out next
-        live = {s: h for s, h in holdings.items() if "pending" not in h["reason"]}
-        fresh = sum(1 for j in np.where(sig_v[end_idx])[0] if syms[j] not in holdings)
-        free = P["slots"] - len(live)
-        for s, h, why in rotation_picks(live, end_idx, ind, score_v, None, P, fresh - max(free, 0)):
-            pending_rot[s] = why + " - sell at next open (pending)"
     for s, h in holdings.items():
         px = C_ff.iat[end_idx, h["col"]]
         trades.append({**h["info"], "Exit month": "open", "Exit price": px,
-                       "Exit reason": pending_rot.get(s) or (h["reason"] if "pending" in h["reason"] else "still held"),
+                       "Exit reason": h["reason"] if "pending" in h["reason"] else "still held",
                        "Months held": end_idx - h["sig_idx"], "Invested": h["invested"],
                        "Return": h["qty"] * px / h["invested"] - 1,
                        "P&L": h["qty"] * px - h["invested"], "Status": "Open",
                        "Close/EMA now": px / ind["E"].iat[end_idx, h["col"]]})
     vals = pd.DataFrame(values).set_index("Month")
     return vals, pd.DataFrame(trades), pd.DataFrame(snap), last
-
-
-def rotation_picks(holdings, i, ind, score_v, exec_v, P, spare):
-    """Holdings rotated out at rebalance month-end i: the lowest close / 12-month low among those held for
-    more than 3 months, at most 30% of the slots and never more than the new signals available (spare)."""
-    n = min(math.ceil(ROTATE_SHARE * P["slots"] - 1e-9), max(int(spare), 0))
-    if n <= 0:
-        return []
-    elig = [(score_v[i, h["col"]], s) for s, h in holdings.items()
-            if i - h["sig_idx"] >= ROTATE_MIN_AGE and not np.isnan(score_v[i, h["col"]])
-            and (exec_v is None or not np.isnan(exec_v[i, h["col"]]))]
-    if not elig:
-        return []
-    rank = {s: k + 1 for k, (_, s) in enumerate(sorted(((score_v[i, h["col"]] if not np.isnan(score_v[i, h["col"]])
-                                                          else -np.inf), s) for s, h in holdings.items()))}
-    out = []
-    for sc, s in sorted(elig)[:n]:
-        out.append((s, holdings[s], f"Quarterly rotation (weakest {rank[s]} of {len(holdings)} by close / 12M low)"))
-    return out
 
 
 def all_signal_trades(ind, sig, tier, months, start_idx, end_idx, P, names=None) -> pd.DataFrame:
@@ -774,15 +719,6 @@ def run_ranked(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dic
         hold.insert(hold.columns.get_loc("Signal month") + 1, "Entry month", hold["Symbol"].map(opened))
     res["holdings"] = hold
     return res
-
-
-def run_rotation(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dict:
-    """First come + quarterly rotation (Mar, Jun, Sep, Dec month-ends)."""
-    sig, tier, _ = compute_signals(ind, P)
-    vals, trades, snap, last = simulate(ind, sig, tier, months, start_idx, end_idx, P, names, inds, rotate=True)
-    nxt = next(p for p in pd.period_range(months[end_idx] + 1, periods=3, freq="M") if rotation_month(p))
-    return {"vals": vals, "trades": trades, "snap": snap, "holdings": holdings_table(ind, trades, vals, end_idx, P),
-            "rotation_now": rotation_month(months[end_idx]), "next_rotation": str(nxt)}
 
 
 def run_backtest(ind, P, months, start_idx, end_idx, names=None, inds=None) -> dict:
