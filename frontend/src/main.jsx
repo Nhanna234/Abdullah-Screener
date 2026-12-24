@@ -25,7 +25,7 @@ const DEFAULTS = {
   b_low_hi: .05, b_min_ret: .05, b_min_cr: .6, b_use_vol_dry: false,
   b_vol_dry: .8, b_use_vol_exp: false, rk_buffer: 25, rk_rebalance: 3, rk_force: true,
 }
-const BENCH_COLORS = { Strategy: '#107457', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
+const BENCH_COLORS = { Strategy: '#107457', 'First come (current)': '#9b6bb3', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
 const RANKED_COLORS = { 'Ranked book': '#107457', 'First come (current)': '#9b6bb3', 'Nifty 50': '#849991', 'Nifty 500': '#bf8b3e', 'S&P 500': '#849991', 'Nasdaq 100': '#bf8b3e', 'Equal-weight universe': '#7587b7' }
 const SIGNAL_COLORS = { 'B · Pullback': '#107457', 'A · Reclaim': '#b28549' }
 const num = (value, digits = 2) => Number.isFinite(value) ? value.toLocaleString(CUR === '$' ? 'en-US' : 'en-IN', { maximumFractionDigits: digits }) : '—'
@@ -427,17 +427,30 @@ function Backtest({ report, download, exporting, params, setParams, rerun, busy 
   const [rule, setRule] = useState(RULE_TABS[0])
   const [section, setSection] = useState('Performance')
   const [chart, setChart] = useState('Growth')
-  const metrics = Object.fromEntries((report?.metrics || []).map(row => [row.Metric,row.Strategy]))
-  const chartKey = { Growth: 'growth', Drawdown: 'drawdown', Rolling: 'rolling' }[chart]
-  const [tableKey, title] = REPORT_TABS[section]
   if (!report) return <Panel title="Backtest results" hint="Choose a first signal month and a final valuation month.">
     <div className="empty backtest-empty"><BarChart3 size={26}/> Run a backtest to compare the strategy against its index benchmarks.</div>
   </Panel>
   const ruleSwitch = <div className="rule-switch"><span>Portfolio rule</span><Tabs options={RULE_TABS} value={rule} change={setRule}/></div>
   if (rule === 'Ranked book') return <>{ruleSwitch}<RankedBook report={report} params={params} setParams={setParams} rerun={rerun} busy={busy}/></>
+  const rot = rule === 'First come + rotation'
+  if (rot && !report.rotation) return <>{ruleSwitch}<div className="empty">This result has no rotation report, which means the app server is still running an older version. Run the backtest again; if this message stays, reboot the app from your Streamlit Community Cloud dashboard.</div></>
+  if (rot && report.rotation.error) return <>{ruleSwitch}<div className="notice error">First come + rotation could not run: {report.rotation.error}</div></>
+  return <FirstComeView ruleSwitch={ruleSwitch} report={rot ? { ...report, ...report.rotation, allSignals: report.allSignals, funnel: report.funnel } : report}
+    rot={rot} download={download} exporting={exporting} params={params} section={section} setSection={setSection} chart={chart} setChart={setChart}/>
+}
+function FirstComeView({ ruleSwitch, report, rot, download, exporting, params, section, setSection, chart, setChart }) {
+  const metrics = Object.fromEntries((report?.metrics || []).map(row => [row.Metric,row.Strategy]))
+  const chartKey = { Growth: 'growth', Drawdown: 'drawdown', Rolling: 'rolling' }[chart]
+  const [tableKey, title] = REPORT_TABS[section]
   return <>
     {ruleSwitch}
-    <div className="section-header"><div><h2>Performance overview</h2><p>{monthLabel(report.first)} – {monthLabel(report.last)}</p></div>
+    {rot && <p className="rule-note">First come every month, plus a quarterly rotation at the end of Mar, Jun, Sep and Dec: among holdings
+      held for more than 3 months, the weakest by close ÷ 12-month low (up to 3 stocks, 30% of the slots) are sold at the next open and
+      replaced by that month's strongest new signals. A stock is rotated out only when a new signal is available to replace it; a newer
+      holding can still be sold by the normal exits. {report.rotated} rotation sells in this period · {report.rotationNow
+        ? `${monthLabel(report.last)} is a rotation month: holdings marked "pending" in Holdings are sold at the next open.`
+        : `Next rotation: end of ${monthLabel(report.nextRotation)}.`} {report.common} of {report.held_count} current holdings are also held by First come.</p>}
+    <div className="section-header"><div><h2>{rot ? 'First come + rotation' : 'Performance overview'}</h2><p>{monthLabel(report.first)} – {monthLabel(report.last)}</p></div>
       <button type="button" className="secondary-button" disabled={exporting} onClick={download}><ArrowDownToLine size={16}/>{exporting ? 'Exporting…' : 'Export Excel'}</button>
     </div>
     <div className="metrics">
@@ -492,7 +505,7 @@ function saveCsv(text, name) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-const RULE_TABS = ['First come (current)', 'Ranked book']
+const RULE_TABS = ['First come (current)', 'First come + rotation', 'Ranked book']
 const RANKED_TABS = {
   Holdings: ['holdings', 'Present holdings'],
   'Ranked list': ['ranking', 'Qualified stocks, ranked'],

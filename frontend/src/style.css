@@ -282,3 +282,4 @@ table.held em{font:500 11.5px "DM Sans",sans-serif;font-style:normal;color:var(-
 @media (max-width:900px){.lender-cols{grid-template-columns:1fr}}
 .csv-actions{flex-shrink:0;flex-wrap:nowrap}
 @media(max-width:650px){.csv-actions{flex-wrap:wrap;justify-content:flex-start}}
+.rule-note{margin:0 0 14px;padding:12px 14px;border:1px solid #dfe7e3;border-radius:10px;background:#f6faf8;color:#3d4f48;font-size:13.5px;line-height:1.55}

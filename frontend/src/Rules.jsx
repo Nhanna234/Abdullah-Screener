@@ -7,7 +7,7 @@
 import React from 'react'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 
-const LOGIC_REVIEWED = '20 Dec 2026'
+const LOGIC_REVIEWED = '24 Dec 2026'
 
 const pct = v => v == null ? 'off' : `${+(v * 100).toFixed(2)}%`
 const signedPct = v => v == null ? 'off' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${+(Math.abs(v) * 100).toFixed(2)}%`
@@ -24,7 +24,7 @@ const SECTIONS = [
   ['rules-overview', 'Overview'], ['rules-data', 'Universe & data'], ['rules-monthly', 'Monthly candles'],
   ['rules-eligible', 'Eligibility'], ['rules-a', 'Setup A'], ['rules-b', 'Setup B'],
   ['rules-common', 'Common filters'], ['rules-rank', 'Ranking'], ['rules-screener', 'Screener'],
-  ['rules-backtest', 'Backtest'], ['rules-ranked', 'Ranked book'], ['rules-stats', 'Benchmarks & statistics'],
+  ['rules-backtest', 'Backtest'], ['rules-rotation', 'First come + rotation'], ['rules-ranked', 'Ranked book'], ['rules-stats', 'Benchmarks & statistics'],
   ['rules-limits', 'Limitations'],
 ]
 
@@ -266,7 +266,33 @@ export default function Rules({ params, defaults, indices, bench }) {
       </ul>
     </Section>
 
-    <Section id="rules-ranked" title="11. Ranked book (Backtest → Portfolio rule)">
+    <Section id="rules-rotation" title="11. First come + rotation (Backtest → Portfolio rule)">
+      <p>The same signals, buys and exits as <strong>First come</strong> (section 10), month by month, plus a quarterly
+        rotation that replaces the weakest older holdings with new signals.</p>
+      <ul>
+        <li><strong>Rotation months:</strong> the closes of March, June, September and December. Fixed calendar months, the same for
+          every start date (the Ranked book uses Jan, Apr, Jul, Oct).</li>
+        <li><strong>Settling-in period:</strong> a new entrant cannot be rotated out until it has been held for more than 3 months,
+          counted in month-ends after its entry. Bought at the open of April (after a March-end signal), it is protected at the June-end
+          rotation (held April, May, June) and can be rotated from the September-end rotation onwards. During those first 3 months the
+          normal exits still apply: a close below the EMA or above {ext} sells it at the next open.</li>
+        <li><strong>Who is rotated out:</strong> after the normal exits, the holdings past their settling-in period are ranked by
+          close ÷ 12-month low (the score of section 8), and the lowest are sold at the next open. At most 30% of the slots
+          (3 of 10; rounded up for other slot counts). Stocks sold by the normal exits that month are not counted in the 3.</li>
+        <li><strong>Who replaces them:</strong> that month's own new buy signals, best first, as in First come. A holding is rotated out
+          only if a new signal not already held is there to take its slot, after the slots freed by normal exits are filled, so rotation
+          never moves money into cash. If only one new signal is available, at most one stock rotates. A stock rotated out is not
+          bought back in the same month.</li>
+        <li><strong>Sizing:</strong> as in First come: each new position gets 1/slots of current equity (or what cash allows), skipped
+          if below <V k="min_alloc_frac" f={pct}/> of a slot; positions are never resized.</li>
+        <li><strong>On the Backtest tab:</strong> the same report as First come (growth, drawdown, holdings, monthly portfolio, trades,
+          allocation), with First come drawn alongside for comparison. Rotation sells appear in Trades as “Quarterly rotation (weakest
+          n of m by close / 12M low)”; the Allocation table has Rotation and Rotated out columns. When the last month of a backtest is a
+          rotation month, Holdings marks the stocks to rotate out at the next open as “pending”.</li>
+      </ul>
+    </Section>
+
+    <Section id="rules-ranked" title="12. Ranked book (Backtest → Portfolio rule)">
       <p>The Backtest page has a <strong>Portfolio rule</strong> switch. <strong>First come (current)</strong> is the backtest
         described in section 10, unchanged. <strong>Ranked book</strong> runs the same signals through a different portfolio
         rule, so that the holdings and results hardly depend on the first signal month.</p>
@@ -313,7 +339,7 @@ export default function Rules({ params, defaults, indices, bench }) {
       </ul>
     </Section>
 
-    <Section id="rules-stats" title="12. Benchmarks and statistics">
+    <Section id="rules-stats" title="13. Benchmarks and statistics">
       <ul>
         <li><strong>Nifty 50 and Nifty 500:</strong> {bench === 'PRICE' ? 'price index' : 'Total Return Index'} from
           niftyindices.com (Settings → Benchmarks). If the Total Return Index cannot be fetched, the niftyindices price
@@ -335,7 +361,7 @@ export default function Rules({ params, defaults, indices, bench }) {
       </ul>
     </Section>
 
-    <Section id="rules-limits" title="13. Known limitations">
+    <Section id="rules-limits" title="14. Known limitations">
       <ul>
         <li><strong>Survivorship bias:</strong> by default today’s constituent list is used for every past month. Stocks that
           failed and left the index are missing, and stocks that joined after a big rise are held before they joined, which
