@@ -267,10 +267,14 @@ def screener(body, params, ind, months, latest, names, industries):
     month = pd.Period(body.get("signal") or latest, "M")
     if month not in months:
         raise ValueError("The signal month is outside the available price history.")
+    ranked_book = bool(body.get("rankedBook"))
+    if ranked_book:                          # Ranked book view runs on Setup B
+        params = {**params, "setups": "B"}
     _, _, funnel = E.compute_signals(ind, params)
     candidates = E.screen_month(ind, params, month, names, industries)
+    ranked = E.qualified_list(ind, params, months, month, names, industries) if ranked_book else None
     symbols = sorted(ind["C"].columns)
-    preferred = candidates.iloc[0]["Symbol"] if not candidates.empty else (
+    preferred = ranked.iloc[0]["Symbol"] if ranked is not None and not ranked.empty else candidates.iloc[0]["Symbol"] if not candidates.empty else (
         "RELIANCE" if "RELIANCE" in symbols else symbols[0]
     )
     market = D.market_of(body.get("index"))
@@ -291,7 +295,8 @@ def screener(body, params, ind, months, latest, names, industries):
     return {"month": str(month), "provisional": month > latest,
             "counts": counts, "funnel": dated_rows(funnel.loc[:month].tail(36)),
             "candidates": records(candidates), "symbols": symbols, "preview": preview,
-            "exits": records(pd.DataFrame(exits)), "settings": params}
+            "exits": records(pd.DataFrame(exits)), "settings": params,
+            "rankedBook": ranked_book, "ranked": records(ranked) if ranked is not None else None}
 
 
 def backtest(body, params, ind, months, latest, names, industries):

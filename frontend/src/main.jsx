@@ -205,6 +205,35 @@ function Settings({ close, params, setParams, draft, update }) {
   </aside></div>
 }
 
+function RankedScreener({ report, loadChart }) {   // Screener → Buy setup → Ranked book
+  const [query, setQuery] = useState('')
+  const all = report.ranked || []
+  const rows = all.filter(row => [row.Symbol, row.Company, row.Industry].some(value => value?.toLowerCase().includes(query.trim().toLowerCase())))
+  const slots = report.settings?.slots ?? 10
+  const buffer = Math.max(report.settings?.rk_buffer ?? 25, slots)
+  const csv = () => saveCsv(qualifiedCsv(all.map(({ Zone, 'New this month': fresh, ...row }) => row), null, report.month),
+    `Ranked book qualified ${report.month}.csv`)
+  return <>
+    <div className="section-header"><div><h2>Ranked book · qualified list</h2><p>{monthLabel(report.month) + (report.provisional ? ' · Provisional' : '')}</p></div></div>
+    <p className="rule-note">Every Setup B stock still qualified at this month-end close (each close since its latest signal at or above the 12-month EMA
+      and no more than {report.settings?.exit_ext ?? 1.7}× it), ranked by close ÷ 12-month low. There is no portfolio here, so it shows no buy or sell
+      actions: compare it with your own holdings. Ranks 1–{slots} fill empty slots, holdings ranked {slots + 1}–{buffer} are kept, holdings ranked below {buffer} or
+      missing from the list are sold (below {buffer} only at the Jan / Apr / Jul / Oct rebalances). Click a row to see its chart.</p>
+    <div className="metrics">
+      <Card icon={Layers3} label="Qualified stocks" value={num(all.length, 0)} note="Setup B, trend intact"/>
+      <Card icon={ScanSearch} label={`Buy zone (top ${slots})`} value={num(Math.min(all.length, slots), 0)} note="Ranks that fill empty slots"/>
+      <Card icon={ArrowUpRight} label="New this month" value={num(all.filter(row => row['New this month']).length, 0)} note="Setup B signals at this close" tone="amber"/>
+      <Card icon={Activity} label="Rebalance month" value={[1, 4, 7, 10].includes(Number(report.month.slice(5, 7))) ? 'Yes' : 'No'} note="Jan, Apr, Jul and Oct closes" tone="slate"/>
+    </div>
+    <Panel title="Qualified list" hint={rows.length + ' stocks'} action={<div className="panel-actions">
+      <button type="button" className="secondary-button" disabled={!all.length} onClick={csv} title="Download the ranked qualified list as a CSV file">
+        <ArrowDownToLine size={16}/>Download CSV</button></div>}>
+      <input className="search" aria-label="Search qualified stocks" placeholder="Search symbol, company, or industry" value={query} onChange={event => setQuery(event.target.value)}/>
+      <Table rows={rows} columns={['Rank','Symbol','Company','Industry','Zone','Latest signal','New this month','Close','Close/EMA','Above 12M low']} pick={loadChart}/>
+    </Panel>
+  </>
+}
+
 function Screener({ report, holdings, setHoldings, busy, scan, requestChart, download, exporting }) {
   const [view, setView] = useState('Signals')
   const [ticker, setTicker] = useState('RELIANCE')
@@ -227,7 +256,9 @@ function Screener({ report, holdings, setHoldings, busy, scan, requestChart, dow
     [row.Symbol,row.Company,row.Industry].some(value => value?.toLowerCase().includes(query.trim().toLowerCase())),
   )
   const counts = report?.counts || {}
+  const ranked = !!report?.rankedBook
   return <>
+    {ranked ? <RankedScreener report={report} loadChart={loadChart}/> : <>
     <div className="section-header"><div><h2>Signal overview</h2><p>{report ? monthLabel(report.month) + (report.provisional ? ' · Provisional' : '') : 'Run the screener to see qualifying stocks'}</p></div></div>
     <div className="metrics">
       <Card icon={Layers3} label="Eligible stocks" value={num(counts.Eligible, 0)} note="History and turnover filters"/>
@@ -248,8 +279,9 @@ function Screener({ report, holdings, setHoldings, busy, scan, requestChart, dow
       <Panel title="A · EMA reclaim" hint="From below the average to a strong close"><div className="setup"><Activity size={25}/><p>The stock crosses back above a flat or rising EMA and closes near the top of its monthly range.</p></div></Panel>
       <Panel title="B · Pullback reversal" hint="A low-volume pullback within an uptrend"><div className="setup amber"><ArrowUpRight size={25}/><p>The stock pulls back toward a rising EMA, then posts a strong reversal. Setup B ranks first when both setups are enabled.</p></div></Panel>
     </div>}
+    </>}
     <ChartPreview data={chart} ticker={ticker} setTicker={setTicker} load={loadChart} busy={busy}
-      shortlisted={report?.candidates.filter(row => row.Status === 'SIGNAL').map(row => row.Symbol) || []} signal={chart?.month === report?.month && !!report?.candidates.some(row => row.Symbol === chart.symbol && row.Status === 'SIGNAL')}/>
+      shortlisted={ranked ? (report.ranked || []).slice(0, report.settings?.slots ?? 10).map(row => row.Symbol) : report?.candidates.filter(row => row.Status === 'SIGNAL').map(row => row.Symbol) || []} signal={chart?.month === report?.month && !!report?.candidates.some(row => row.Symbol === chart.symbol && row.Status === 'SIGNAL')}/>
     {report && <Panel title="Signal frequency" hint="Monthly signal counts, stacked by setup"><Plot rows={report.funnel} palette={SIGNAL_COLORS} bars/></Panel>}
     <Panel title="Check exits" hint="Enter holdings to check their close and EMA on the selected signal month.">
       <div className="exit-form"><input aria-label="Holdings tickers" placeholder="RELIANCE, TCS, INFY" value={holdings} onChange={event => setHoldings(event.target.value)}/>
@@ -612,6 +644,7 @@ function App() {
     return () => window.removeEventListener('keydown', close)
   }, [])
 
+  const [screenRanked, setScreenRanked] = useState(false)   // Screener: Buy setup → Ranked book (Setup B)
   async function submit(event) {
     event?.preventDefault()
     if (busy || !streamlitRequest) return
@@ -622,7 +655,7 @@ function App() {
     }
     setBusy(mode)
     try {
-      const result = await streamlitRequest('run', { ...draft, params, holdings, mode })
+      const result = await streamlitRequest('run', { ...draft, params, holdings, mode, rankedBook: onScreener && screenRanked })
       setResults(previous => ({ ...previous, [mode]: result }))
       if (draft.refresh) update({ refresh: false })
     } catch (failure) {
@@ -699,7 +732,12 @@ function App() {
         {!onInfo && <form className="controls ema-controls" onSubmit={submit}>
           <Field label="Stock universe"><Select value={draft.index} change={index => update({index})}><optgroup label="India · NSE">{config.indices.filter(index => !US_INDEXES.includes(index)).map(index => <option key={index}>{index}</option>)}</optgroup>
             <optgroup label="United States">{config.indices.filter(index => US_INDEXES.includes(index)).map(index => <option key={index}>{index}</option>)}</optgroup></Select></Field>
-          <Field label="Buy setup"><Select value={params.setups} change={setups => setParams(old => ({...old,setups}))}><option value="B">B · Pullback reversal</option><option value="A">A · EMA reclaim</option><option value="A+B">Both setups</option></Select></Field>
+          <Field label="Buy setup"><Select value={onScreener && screenRanked ? 'RB' : params.setups} change={value => {
+            const ranked = onScreener && value === 'RB'
+            setScreenRanked(ranked)
+            setParams(old => ({...old, setups: ranked ? 'B' : value}))
+          }}><option value="B">B · Pullback reversal</option><option value="A">A · EMA reclaim</option><option value="A+B">Both setups</option>
+            {onScreener && <option value="RB">Ranked book (Setup B)</option>}</Select></Field>
           {onScreener ? <Field label="Signal month"><input type="month" required value={draft.signal} onChange={event => update({signal:event.target.value})}/></Field> : <>
             <Field label="First signal month"><input type="month" required value={draft.first} onChange={event => update({first:event.target.value})}/></Field>
             <Field label="Final valuation month"><input type="month" required value={draft.last} max={config.latest} onChange={event => update({last:event.target.value})}/></Field>

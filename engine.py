@@ -526,6 +526,33 @@ def qualified_since(sig: pd.DataFrame, ind: dict, P: dict):
     return since, cond
 
 
+def qualified_list(ind, P, months, month, names=None, inds=None) -> pd.DataFrame:
+    """Ranked book qualified list at a month-end (Screener → Buy setup → Ranked book): every Setup B stock
+    still qualified (all closes since its latest signal >= EMA and <= the extension limit), ranked by
+    close / 12-month low. Same ranking as the Ranked book's final month-end decision."""
+    names, inds = names or {}, inds or {}
+    P = {**P, "setups": "B"}
+    sig, tier, _ = compute_signals(ind, P)
+    since, _ = qualified_since(sig, ind, P)
+    i = months.index(month)
+    C, Ev, score, tier_v = ind["C"].values, ind["E"].values, ind["score"].values, tier.values
+    ok = (since[i] >= 0) & ~np.isnan(score[i])
+    if "member" in ind:
+        ok &= ind["member"].values[i]
+    q = np.where(ok)[0]
+    q = q[np.argsort(-score[i, q], kind="stable")]
+    syms, N, buffer = list(ind["C"].columns), int(P["slots"]), max(int(P["rk_buffer"]), int(P["slots"]))
+    rows = []
+    for r, j in enumerate(q, 1):
+        s0 = since[i, j]
+        rows.append({"Rank": r, "Symbol": syms[j], "Company": names.get(syms[j], ""), "Industry": inds.get(syms[j], ""),
+                     "Zone": f"Top {N} · buy zone" if r <= N else (f"{N + 1}–{buffer} · hold zone" if r <= buffer
+                                                                  else f"Below {buffer} · sold at a rebalance"),
+                     "Setup": TIER[int(tier_v[s0, j])], "Latest signal": str(months[s0]), "New this month": "Yes" if s0 == i else "",
+                     "Close": C[i, j], "12M EMA": Ev[i, j], "Close/EMA": C[i, j] / Ev[i, j], "Above 12M low": score[i, j] - 1})
+    return pd.DataFrame(rows)
+
+
 def simulate_ranked(ind, sig, tier, months, start_idx, end_idx, P, names=None, inds=None) -> dict:
     names, inds = names or {}, inds or {}
     N, cost, ext = P["slots"], P["cost"], P["exit_ext"]

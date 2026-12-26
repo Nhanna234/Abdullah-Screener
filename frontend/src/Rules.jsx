@@ -7,7 +7,7 @@
 import React from 'react'
 import { BookOpenText, CircleHelp } from 'lucide-react'
 
-const LOGIC_REVIEWED = '20 Dec 2026'
+const LOGIC_REVIEWED = '26 Dec 2026'
 
 const pct = v => v == null ? 'off' : `${+(v * 100).toFixed(2)}%`
 const signedPct = v => v == null ? 'off' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${+(Math.abs(v) * 100).toFixed(2)}%`
@@ -219,6 +219,12 @@ export default function Rules({ params, defaults, indices, bench }) {
         <li><strong>Export Excel</strong> (next to the Signals / All candidates switch) downloads the signal stocks only
           (stocks that passed every active rule), with every column, in rank order. It is greyed out when the month has
           no signals. The search box and the All candidates view do not change the download.</li>
+        <li><strong>Buy setup → Ranked book (Setup B)</strong> (Screener only): instead of this month’s signals, lists every
+          Setup B stock still qualified at the signal month’s close, ranked by close ÷ 12-month low — the same list and order
+          the Ranked book uses (section 12). The Zone column marks ranks 1–<V k="slots"/> (fill empty slots), the hold zone
+          up to rank <V k="rk_buffer"/>, and lower ranks (sold at a Jan / Apr / Jul / Oct rebalance). It holds no portfolio, so
+          it shows no buy or sell actions: compare it with your own holdings. Download CSV saves the list. The Backtest page is
+          unaffected (choosing Ranked book here runs Setup B).</li>
         <li><strong>Signal frequency:</strong> monthly signal counts by setup for the 36 months up to the signal month.</li>
         <li><strong>Check exits:</strong> for each holding on the signal month’s close: “Exit · Close &lt; EMA” if the close
           is below the EMA; “Exit · Extension limit” if close ÷ EMA is above {ext}; otherwise “Hold”.</li>
