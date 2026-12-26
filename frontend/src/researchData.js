@@ -8,9 +8,136 @@
 // Numbers are copied from the study outputs; the full write-ups live in the Claude project
 // "Financial Research- Py" under research/.
 
-export const RESEARCH_UPDATED = '16 Dec 2026'
+export const RESEARCH_UPDATED = '26 Dec 2026'
 
 export const STUDIES = [
+  {
+    id: 'pit-tm-calendar-years',
+    date: '26 Dec 2026',
+    title: 'Point-in-time Nifty Total Market: First come vs Ranked book by calendar year, start month and yearly restart',
+    summary: 'Setup B with the app’s current defaults (cost 1%, EMA rising 10% over 12 months, volume filter off, quarterly Ranked book with top 25 and the mandatory 30% rebalance), on the point-in-time Nifty Total Market history (15 effective dates, 1,139 stocks; each month uses the list in force at that month-end). Lenders excluded (74 by the app’s rule; MAS Financial, a past lender the rule cannot see, was never bought). 56 historical members have no prices. NSE daily prices with demergers adjusted. Each window is a fresh ₹10 lakh portfolio; month-end drawdowns; benchmarks are price indices.',
+    items: [
+      {
+        q: 'How did the two rules do in each calendar year, and over the whole period?',
+        a: 'The Ranked book beat First come in all seven years (by 9 to 77 points) and over Jan-2020 → Nov-2026 earned 37.1% a year against 18.3%, with the same drawdown of about −30%. Nifty 500 earned 14.0%.',
+        tables: [{
+          caption: 'Calendar years: signals at the previous December close, money invested from the first trading day of January',
+          columns: ['Window', 'First come return', 'Ranked return', 'First come max DD', 'Ranked max DD', 'First come trades', 'Ranked trades', 'First come win %', 'Ranked win %', 'Nifty 500'],
+          rows: [
+            ['2020', '6.3%', '32.2%', '−26.9%', '−18.6%', '22', '28', '41%', '36%', '16.7%'],
+            ['2021', '31.4%', '108.4%', '−3.5%', '−6.4%', '16', '31', '63%', '55%', '30.2%'],
+            ['2022', '−19.7%', '−5.1%', '−26.4%', '−19.0%', '27', '29', '30%', '31%', '3.0%'],
+            ['2023', '67.2%', '91.5%', '−5.3%', '−12.1%', '11', '26', '82%', '73%', '25.8%'],
+            ['2024', '32.6%', '75.0%', '−4.0%', '−6.9%', '16', '31', '56%', '65%', '15.2%'],
+            ['2025', '−21.5%', '−12.6%', '−26.1%', '−24.8%', '26', '27', '35%', '41%', '6.7%'],
+            ['2026 (Jan–Nov)', '−5.4%', '23.5%', '−13.2%', '−9.1%', '20', '27', '40%', '41%', '2.2%'],
+            ['Jan-2020 → Nov-2026', '18.3% CAGR', '37.1% CAGR', '−30.6%', '−29.9%', '90', '146', '38%', '51%', '14.0% CAGR'],
+          ],
+          note: 'Win % counts every position opened in the window, with open ones valued at the window’s last close (closed trades alone understate it, because a year’s winners are usually still held).',
+        }],
+        image: { src: './research/14_pit_calendar_years.png', alt: 'Calendar-year returns of First come, Ranked book and Nifty 500' },
+        points: [
+          'The edge is not a higher win rate — First come often wins more often. Over the full period First come’s top 5 trades (DIXON, ANANTRAJ, DEEPAKNTR and two others) made 92% of its profit; the Ranked book’s top 5 made 54%. The Ranked book owns the same big winners but stays fully invested in the strongest live trends.',
+          'Both rules lost money in 2022 and 2025 while Nifty 500 rose. The Ranked book softens these years but does not avoid them — this is the style risk of small and mid-cap momentum.',
+          'These numbers match the app’s own point-in-time setup. The stricter overnight study of 24 Dec (renamed stocks priced, 24 past lenders removed by hand) found 30.6% vs 21.7%: the direction is robust, the size of the gap (9 to 19 points a year) is not.',
+        ],
+      },
+      {
+        q: 'Does it matter whether the year starts in January or in February (just after the January rebalance)?',
+        a: 'Not for the Ranked book: Feb-2020 → Nov-2026 earned 37.2% a year against 37.1% for Jan-2020 → Nov-2026, with an identical drawdown, and the yearly windows split 4–3. First come, which has no rebalance, swings by up to 35 points depending only on the start month — the Ranked book is far less sensitive to when you start.',
+        tables: [{
+          caption: 'Returns: Jan → Dec windows (first rebalance after one month) vs Feb → Jan windows (decided at the January close, first rebalance after three months)',
+          columns: ['Year', 'Ranked Jan–Dec', 'Ranked Feb–Jan', 'First come Jan–Dec', 'First come Feb–Jan', 'Nifty 500 Jan–Dec', 'Nifty 500 Feb–Jan'],
+          rows: [
+            ['2020', '32.2%', '23.9%', '6.3%', '19.4%', '16.7%', '14.6%'],
+            ['2021', '108.4%', '116.7%', '31.4%', '37.1%', '30.2%', '32.0%'],
+            ['2022', '−5.1%', '−10.9%', '−19.7%', '11.6%', '3.0%', '0.1%'],
+            ['2023', '91.5%', '114.6%', '67.2%', '53.9%', '25.8%', '32.6%'],
+            ['2024', '75.0%', '29.5%', '32.6%', '20.3%', '15.2%', '9.0%'],
+            ['2025', '−12.6%', '−4.5%', '−21.5%', '−12.7%', '6.7%', '6.9%'],
+            ['2026', '23.5% (11 m)', '31.2% (10 m)', '−5.4% (11 m)', '30.2% (10 m)', '2.2%', '5.7%'],
+            ['Full period CAGR', '37.1%', '37.2%', '18.3%', '20.7%', '14.0%', '14.2%'],
+          ],
+          note: 'Feb → Jan detail (Ranked / First come): max DD 2020 −18.2% / −16.0%, 2021 −5.3% / −5.0%, 2022 −18.8% / −9.4%, 2023 −7.9% / −5.6%, 2024 −19.7% / −10.8%, 2025 −14.8% / −15.5%, 2026 −6.2% / −9.2%.',
+        }],
+        points: [
+          'The year-to-year differences are market timing, not the rebalance: shifting a window by one month swaps one month at each end. Feb-24 → Jan-25 includes the sharp small-cap fall of January 2025 (29.5% vs 75.0% for calendar 2024).',
+          'Selling 3 stocks at the January rebalance only one month after a December start cost nothing measurable. Starting on 1 January and accepting the January-end swaps is fine; waiting a month to avoid them gains nothing.',
+        ],
+      },
+      {
+        q: 'Is it better to restart the portfolio fresh every January or to hold continuously?',
+        a: 'Hold continuously. Restarting every January cut First come from 18.3% to 8.4% a year. For the Ranked book the restart was 38.4% against 37.1% with a slightly smaller drawdown — too small and too few restarts (six) to act on, and it would add a yearly tax cost the backtest ignores.',
+        tables: [{
+          caption: 'Jan-2020 → Nov-2026. Restart = at each December close rebuild a fresh portfolio (stocks in both the old and new portfolio kept; everything else sold at 1% cost)',
+          columns: ['Rule', 'Hold continuously', 'Restart every January', 'Portfolio replaced at each restart'],
+          rows: [
+            ['First come', '18.3% CAGR, −30.6% max DD', '8.4% CAGR, −35.3% max DD', '98%'],
+            ['Ranked book', '37.1% CAGR, −29.9% max DD', '38.4% CAGR, −27.3% max DD', '49%'],
+          ],
+          note: 'Ranked book restart if every stock is sold and rebought: 37.2%.',
+        }],
+        points: [
+          'A fresh First come portfolio can buy only that month’s signals, so each restart throws away its winners and leaves money in cash.',
+          'For the Ranked book a January restart is really the January rebalance moved one month earlier and made a full refresh to the top 10. About half the portfolio changes each time, crystallising short-term gains every year.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pit-overnight-dec-24',
+    date: '24 Dec 2026',
+    title: 'Point-in-time study: First come vs Ranked book on Nifty 500 and Nifty Total Market, plus three improvement ideas',
+    summary: 'Overnight research run on the point-in-time constituent histories of Nifty 500 and Nifty Total Market, Jan-2020 → Nov-2026, app engine and defaults of 20 Dec, lenders excluded. Stricter data than the app: 18 renamed stocks priced and 24 past lenders removed by hand; 38 historical names still unpriced. The full write-up is a 31-page PDF research book.',
+    items: [
+      {
+        q: 'Which rule did better on point-in-time data?',
+        a: 'The Ranked book, in both universes: 30.6% vs 21.7% a year on Total Market and 23.2% vs 11.6% on Nifty 500, with a similar or smaller drawdown. Across 71 start months it beat First come in 100% of starts on Total Market and 97% on Nifty 500.',
+        tables: [
+          {
+            caption: 'Jan-2020 → Nov-2026, ₹10 lakh',
+            columns: ['Book', 'CAGR', 'Max DD', 'Sharpe', 'Sortino'],
+            rows: [
+              ['Nifty 500 · First come', '11.6%', '−38.5%', '0.34', '0.53'],
+              ['Nifty 500 · Ranked book', '23.2%', '−29.4%', '0.72', '1.17'],
+              ['Total Market · First come', '21.7%', '−32.4%', '0.72', '1.18'],
+              ['Total Market · Ranked book', '30.6%', '−30.6%', '0.94', '1.52'],
+              ['Nifty 500 index (price)', '14.2%', '−29.0%', '0.48', '0.70'],
+            ],
+          },
+          {
+            caption: '71 start months (Jan-2020 … Nov-2025, all to Nov-2026)',
+            columns: ['Book', 'Median CAGR', 'Median max DD', 'Ranked beats First come'],
+            rows: [
+              ['Nifty 500 · First come', '5.9%', '−36.8%', ''],
+              ['Nifty 500 · Ranked book', '19.5%', '−29.4%', '97% of starts'],
+              ['Total Market · First come', '12.4%', '−35.6%', ''],
+              ['Total Market · Ranked book', '29.1%', '−29.8%', '100% of starts'],
+            ],
+          },
+        ],
+        points: [
+          'Survivorship bias is large: using today’s list instead of the point-in-time lists inflates Nifty 500 First come from 11.6% to 36.7% a year.',
+          'Planning range for the Ranked book over a full cycle: 12–22% a year, with a −30% to −40% drawdown and possibly 1½–2 years below a previous peak.',
+        ],
+      },
+      {
+        q: 'Did any of the three improvement ideas pass?',
+        a: 'No. Each was pre-registered (pass = median CAGR up at least 2 points with drawdowns no more than 2 points worse, in both universes) and none passed; all three combined were worse still.',
+        tables: [{
+          caption: 'Change in median CAGR across start months: Nifty 500 First come / Ranked · Total Market First come / Ranked',
+          columns: ['Idea', 'Change', 'Verdict'],
+          rows: [
+            ['1. No new buys while Nifty 500 is below its 12-month EMA', '−2.0 / −1.0 / +0.3 / −1.5 points', 'Don’t adopt'],
+            ['2. At most 2 stocks per industry', '−0.5 / −5.8 / +0.4 / −5.4 points', 'Don’t adopt'],
+            ['3. Volume dry-up filter back on (80%)', '−2.4 / −1.8 / −1.2 / −7.2 points', 'Don’t adopt'],
+            ['All three combined', '−0.6 / −7.2 / +1.2 / −10.8 points', 'Don’t adopt'],
+          ],
+        }],
+        note: 'Benchmarks are price indices (add about 1.3% a year for dividends). Total Market lists before Oct-2021 are a reconstruction, because the index launched then.',
+      },
+    ],
+  },
   {
     id: 'ranking-recency-distance-cr',
     date: '16 Dec 2026',
